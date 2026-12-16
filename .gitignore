@@ -1,0 +1,21 @@
+# Secrets, local keys, DBs & runtime artifacts (never push user credentials!)
+config/cloud_tiers.json
+config/router_metrics.json
+config/freellmapi_client.json
+freellmapi/.env
+freellmapi/.encryption-key
+freellmapi/server/data/*.db
+freellmapi/server/data/*.db-*
+freellmapi/server/data/.encryption-key
+
+# Built binaries, logs & node_modules
+bin/*.exe
+bin/*.pdb
+logs/*
+!logs/.gitkeep
+freellmapi/node_modules/
+freellmapi/*/node_modules/
+freellmapi/*/dist/
+freellmapi/*/.vite/
+.tmp/
+*.tmp

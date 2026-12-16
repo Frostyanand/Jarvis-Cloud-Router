@@ -1,0 +1,4585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cloud Router</title>
+<style>
+  :root {
+    --bg: #000000;
+    --surface: #0a0a0a;
+    --surface-2: #121212;
+    --border: #222222;
+    --border-strong: #383838;
+    --text: #ffffff;
+    --text-2: #b3b3b3;
+    --muted: #737373;
+    --dim: #404040;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Single Top Navbar */
+  .navbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 24px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ffffff;
+    display: inline-block;
+  }
+  .status-dot.offline { background: #525252; }
+  .nav-meta {
+    color: var(--muted);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  .nav-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 24px;
+    height: 54px;
+  }
+  .nav-tab {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 0 2px;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .nav-tab:hover { color: var(--text-2); background: none; }
+  .nav-tab.active {
+    color: var(--text);
+    border-bottom-color: var(--text);
+  }
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Controls */
+  button {
+    cursor: pointer;
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #1c1c1c; border-color: #555555; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button.primary {
+    background: #ffffff;
+    color: #000000;
+    border-color: #ffffff;
+    font-weight: 600;
+  }
+  button.primary:hover { background: #e5e5e5; border-color: #e5e5e5; }
+  button.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-2);
+  }
+  button.ghost:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+  button.sm { padding: 4px 9px; font-size: 11px; }
+
+  input, select, textarea {
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.12s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: #ffffff; }
+  textarea { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; resize: vertical; }
+  label {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    margin-bottom: 5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* Layout */
+  .page {
+    display: none;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 24px 24px 56px;
+  }
+  .page.active { display: block; }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .section-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .section-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 920px) {
+    .split { grid-template-columns: 1fr; }
+  }
+  .keys-shell {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .keys-sidebar {
+    flex: 0 0 auto;
+    width: 0;
+    margin-right: 0;
+    opacity: 0;
+    overflow: hidden;
+    transform: translateX(-14px);
+    pointer-events: none;
+    transition:
+      width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      margin-right 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.2s ease,
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .keys-sidebar.open {
+    width: 315px;
+    margin-right: 18px;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .keys-sidebar-inner {
+    width: 315px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .keys-main {
+    flex: 1 1 0%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .editor-accordion {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-bottom: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+    transition:
+      grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.2s ease,
+      margin-bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .editor-accordion.open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    margin-bottom: 14px;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .editor-accordion-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+  .hamburger-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    color: var(--text-2);
+  }
+  .hamburger-btn:hover {
+    background: #161616;
+    color: var(--text);
+    border-color: #666666;
+  }
+  .hamburger-btn.active {
+    background: #161616;
+    color: var(--text);
+    border-color: #ffffff;
+  }
+  @media (max-width: 920px) {
+    .keys-shell { flex-direction: column; }
+    .keys-sidebar.open { width: 100%; margin-right: 0; margin-bottom: 14px; }
+    .keys-sidebar-inner { width: 100%; }
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 640px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+  .field { margin-bottom: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-2); font-size: 12px; }
+  .check input { width: auto; accent-color: #ffffff; }
+
+  /* Routing Topology & Animated Packet Flow */
+  .flow-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px 12px;
+    margin-bottom: 20px;
+  }
+  .flow-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .flow-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .flow-canvas-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  svg.flow-svg {
+    width: 100%;
+    min-width: 680px;
+    display: block;
+  }
+  @keyframes dashFlow {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .active-wire {
+    stroke: #ffffff;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 4;
+    animation: dashFlow 0.7s linear infinite;
+  }
+  .fallback-wire {
+    stroke: #333333;
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+  }
+  .cooldown-wire {
+    stroke: #222222;
+    stroke-width: 1;
+    stroke-dasharray: 2 5;
+  }
+
+  /* Ordered Waterfall Rows */
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .item-row {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: 38px 1fr auto;
+    gap: 12px;
+    align-items: center;
+    transition: border-color 0.12s, opacity 0.12s;
+  }
+  .item-row:hover { border-color: var(--border-strong); }
+  .item-row.disabled { opacity: 0.42; }
+  .item-row.dragging { opacity: 0.35; border-style: dashed; border-color: #ffffff; }
+  .item-row.drop-above { box-shadow: 0 -2px 0 #ffffff; border-top-color: #ffffff; }
+  .item-row.drop-below { box-shadow: 0 2px 0 #ffffff; border-bottom-color: #ffffff; }
+  .rank-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    user-select: none;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    border-right: 1px solid var(--border);
+    padding-right: 10px;
+    height: 100%;
+  }
+  .item-title {
+    font-weight: 600;
+    font-size: 13.5px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .item-sub {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+  .state-text {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-2);
+    border-left: 1px solid var(--border-strong);
+    padding-left: 8px;
+  }
+  .state-text.active { color: #ffffff; }
+  .state-text.dim { color: var(--muted); }
+  .item-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  /* Keys & Models Page */
+  .key-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .key-card:hover { border-color: var(--border-strong); }
+  .key-card.selected { border-color: #ffffff; background: #161616; }
+  .key-card.disabled { opacity: 0.48; border-style: dashed; }
+  .key-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .key-card-title { font-weight: 600; font-size: 13px; color: var(--text); }
+  .key-card-desc { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .key-card-meta { font-size: 11px; color: var(--muted); margin-top: 6px; font-family: ui-monospace, Consolas, monospace; }
+  .key-toggle {
+    flex-shrink: 0;
+    width: 34px;
+    height: 18px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: #0a0a0a;
+    position: relative;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .key-toggle::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #525252;
+    transition: transform 0.15s, background 0.15s;
+  }
+  .key-toggle.on {
+    border-color: #ffffff;
+    background: #1c1c1c;
+  }
+  .key-toggle.on::after {
+    transform: translateX(16px);
+    background: #ffffff;
+  }
+
+  .divider { height: 1px; background: var(--border); margin: 16px 0; }
+  .log-box {
+    margin-top: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .log-lines {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    max-height: 130px;
+    overflow-y: auto;
+  }
+  .log-line { padding: 2px 0; border-bottom: 1px solid #141414; }
+  .log-line:last-child { border-bottom: none; }
+  .log-line strong { color: var(--text-2); font-weight: 500; }
+
+  .notice {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--text-2);
+    display: none;
+  }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 60;
+    background: #141414;
+    border: 1px solid #ffffff;
+    color: #ffffff;
+    padding: 9px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    display: none;
+  }
+  details summary {
+    cursor: pointer;
+    color: var(--text-2);
+    font-size: 12px;
+    margin: 6px 0;
+  }
+  .empty-state {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+    border-radius: 7px;
+  }
+  .test-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .test-mark {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    min-width: 14px;
+    text-align: center;
+    display: inline-block;
+  }
+  .test-mark.ok { color: #ffffff; }
+  .test-mark.fail { color: #737373; }
+  .test-mark.pending { color: #a3a3a3; }
+
+  .cursor-tooltip {
+    position: fixed;
+    z-index: 250;
+    pointer-events: none;
+    display: none;
+    max-width: 340px;
+    background: #0d0d0d;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 7px 10px;
+    color: var(--text);
+    font-size: 11.5px;
+    line-height: 1.45;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.85);
+    word-wrap: break-word;
+  }
+
+  .catalog-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .catalog-table th {
+    text-align: left;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    user-select: none;
+    position: relative;
+  }
+  .th-sort {
+    cursor: pointer;
+    transition: color 0.12s;
+  }
+  .th-sort:hover { color: var(--text-2); }
+  .th-sort.sorted { color: #ffffff; }
+  .sort-ind {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 9px;
+    opacity: 0.85;
+  }
+  .th-filter-btn {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .th-filter-btn:hover { background: transparent; color: var(--text-2); }
+  .th-filter-btn.filtered { color: #ffffff; }
+  .th-filter-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 8px;
+    z-index: 90;
+    min-width: 170px;
+    background: #0d0d0d;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 8px 10px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.88);
+    display: none;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .th-filter-menu.open { display: block; }
+  .th-filter-opt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 4px;
+    font-size: 12px;
+    color: var(--text-2);
+    cursor: pointer;
+    font-weight: 400;
+  }
+  .th-filter-opt:hover { color: #ffffff; }
+  .th-filter-opt input { width: auto; accent-color: #ffffff; }
+
+  .catalog-table td {
+    padding: 11px 12px;
+    border-bottom: 1px solid #141414;
+    vertical-align: middle;
+  }
+  .catalog-row {
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .catalog-row:hover { background: #101010; }
+  .catalog-row.expanded { background: #121212; }
+  .catalog-row.expanded td { border-bottom-color: transparent; }
+  .catalog-row.disabled { opacity: 0.44; }
+  .catalog-detail-row td {
+    padding: 0;
+    border-bottom: 1px solid #141414;
+  }
+  .catalog-detail-row.hidden-border td {
+    border-bottom-color: transparent;
+  }
+  .cat-expand-acc {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  }
+  .cat-expand-acc.open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .cat-expand-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+  .cat-expand-body {
+    padding: 10px 14px 14px;
+    background: #080808;
+    border-top: 1px solid #1a1a1a;
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 780px) {
+    .cat-expand-body { grid-template-columns: 1fr; }
+  }
+  .cat-spec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--text-2);
+  }
+  .cat-spec-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid #121212;
+    padding-bottom: 4px;
+  }
+  .cat-spec-row span:first-child { color: var(--muted); }
+  .cat-tier-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cat-tier-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 9px;
+    background: #0d0d0d;
+    border: 1px solid #1d1d1d;
+    border-radius: 5px;
+    font-size: 11.5px;
+  }
+  .cat-tier-item.off {
+    opacity: 0.45;
+    border-style: dashed;
+  }
+  .prov-count {
+    font-family: ui-monospace, Consolas, monospace;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 5px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .icon-btn:hover { background: #1c1c1c; color: var(--text); border-color: var(--border-strong); }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.78);
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    width: 100%;
+    max-width: 680px;
+    max-height: 84vh;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .modal-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .modal-foot {
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .club-cand-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .club-cand-row:hover { border-color: var(--border-strong); }
+
+  /* Routing & API Docs Pages */
+  .rt-list-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .rt-list-card:hover { border-color: var(--border-strong); }
+  .rt-list-card.selected { border-color: #ffffff; background: #161616; }
+  .rt-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rt-slug-tag {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .doc-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .doc-code {
+    background: #050505;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 11px 13px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px;
+    color: #e5e5e5;
+    overflow-x: auto;
+    white-space: pre;
+    line-height: 1.5;
+    margin: 8px 0 0;
+  }
+  .doc-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <div class="nav-brand">
+      <span id="statusDot" class="status-dot"></span>
+      <span>CLOUD ROUTER</span>
+    </div>
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-page="overview" onclick="switchPage('overview', this)">Overview</button>
+      <button class="nav-tab" data-page="routing" onclick="switchPage('routing', this)">Routing</button>
+      <button class="nav-tab" data-page="keys" onclick="switchPage('keys', this)">Keys &amp; Models</button>
+      <button class="nav-tab" data-page="search" onclick="switchPage('search', this)">Deep Search</button>
+      <button class="nav-tab" data-page="docs" onclick="switchPage('docs', this)">API Docs</button>
+    </div>
+    <div class="nav-actions">
+      <button class="sm ghost" onclick="resetCooldowns()">Reset Cooldowns</button>
+      <button class="sm primary" onclick="saveConfig()">Save</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ==================== PAGE 1: OVERVIEW ==================== -->
+<section id="page-overview" class="page active">
+  <div class="flow-panel">
+    <div class="flow-header">
+      <div>
+        <div style="font-weight:600; font-size:14px;">Active Routing &amp; Fallback Topology</div>
+        <div class="section-sub" id="activeSummary">No active tiers configured</div>
+      </div>
+    </div>
+
+    <div class="flow-canvas-wrap">
+      <svg id="flowSvg" class="flow-svg" viewBox="0 0 920 260" height="260"></svg>
+    </div>
+  </div>
+
+  <div class="section-head">
+    <div>
+      <h2 class="section-title">Available Targets</h2>
+    </div>
+    <div class="row" style="gap:8px; flex-wrap:wrap;">
+      <select id="targetsPageSize" onchange="setTargetsPageSize(this.value)" style="width:auto; padding:5px 8px; font-size:12px;" title="Rows per page">
+        <option value="10" selected>10 / page</option>
+        <option value="20">20 / page</option>
+        <option value="50">50 / page</option>
+        <option value="100">100 / page</option>
+      </select>
+      <span id="targetsPageInfo" class="mono" style="font-size:11px; color:var(--muted);">0–0 of 0</span>
+      <button type="button" id="btnTargetsPrev" class="sm" onclick="changeTargetsPage(-1)" title="Previous page">←</button>
+      <button type="button" id="btnTargetsNext" class="sm" onclick="changeTargetsPage(1)" title="Next page">→</button>
+      <button onclick="goToKeysManager()">+ Add Key or Model</button>
+    </div>
+  </div>
+  <datalist id="groupSuggestions"></datalist>
+
+  <div class="panel" style="padding:0; overflow:hidden;">
+    <div id="waterfallList"></div>
+    <div id="waterfallEmpty" class="empty-state" style="display:none; border:none;">
+      No targets configured yet.
+    </div>
+  </div>
+
+  <div class="log-box">
+    <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+      <span style="font-size:11px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted);">Router Event Stream</span>
+      <span id="logMeta" class="nav-meta"></span>
+    </div>
+    <div id="eventsBox" class="log-lines">Waiting for requests...</div>
+  </div>
+</section>
+
+<!-- ==================== PAGE 2: KEYS & MODELS ==================== -->
+<section id="page-keys" class="page">
+  <div class="section-head">
+    <div class="row" style="gap:12px; align-items:center;">
+      <button type="button" id="btnToggleKeysSidebar" class="hamburger-btn" onclick="toggleKeysSidebar()" title="Show / Hide API Keys panel" aria-label="Toggle API Keys panel">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M2.5 4h11"/><path d="M2.5 8h11"/><path d="M2.5 12h11"/>
+        </svg>
+        <span id="keysCountBadge" class="mono" style="font-size:11px;">API Keys (0)</span>
+      </button>
+      <div>
+        <h2 class="section-title">API Keys &amp; Models</h2>
+      </div>
+    </div>
+    <button class="primary" onclick="openNewKeyMode(true)">+ New API Key</button>
+  </div>
+
+  <div class="keys-shell">
+    <!-- Collapsible Left: Keys list -->
+    <aside id="keysSidebar" class="keys-sidebar">
+      <div class="keys-sidebar-inner">
+        <div id="keysList" class="list"></div>
+        <div id="keysEmpty" class="empty-state" style="display:none;">
+          No API keys added yet. Click "+ New API Key" to add your first account key.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Right Area: Toggleable Key Editor on top + All Models Table expanding cleanly -->
+    <div class="keys-main">
+      <div id="keyEditorAccordion" class="editor-accordion">
+        <div class="editor-accordion-inner">
+          <div class="panel">
+            <div class="row" style="justify-content:space-between; margin-bottom:14px;">
+              <h3 id="keyFormHeading" style="margin:0; font-size:14px; font-weight:600;">Add API Key Account</h3>
+              <div class="row">
+                <button id="btnDeleteKey" class="sm ghost" style="display:none;" onclick="deleteSelectedKey()">Delete Key</button>
+                <button type="button" class="sm ghost" onclick="closeKeyEditor()" title="Close editor panel">Close</button>
+              </div>
+            </div>
+
+      <div id="kRolloverWrap" class="field" style="display:none;">
+        <label>Roll Over Models &amp; Settings From Existing Key (Optional)</label>
+        <select id="kRolloverFrom" onchange="onRolloverSelect()"></select>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label>Provider Preset</label>
+          <select id="kPreset" onchange="applyKeyPreset()"></select>
+        </div>
+        <div class="field">
+          <label>API Dialect</label>
+          <select id="kDialect">
+            <option value="openai">OpenAI-Compatible</option>
+            <option value="anthropic">Anthropic Messages</option>
+            <option value="gemini">Google Gemini Native</option>
+            <option value="azure-openai">Azure OpenAI</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label>Account Label</label>
+          <input type="text" id="kLabel" placeholder="e.g. Google AI Studio Key 1" />
+        </div>
+        <div class="field">
+          <label>Key Group (Optional)</label>
+          <input type="text" id="kGroup" list="groupSuggestions" placeholder="e.g. Google AI Studio" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Account Description / Notes</label>
+        <input type="text" id="kDesc" placeholder="e.g. Personal paid key, $15 limit" />
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label>Base URL</label>
+          <input type="text" id="kBaseUrl" placeholder="https://openrouter.ai/api/v1" />
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <div class="row">
+            <input type="password" id="kApiKey" placeholder="sk-... / AIza..." />
+            <button type="button" class="sm" onclick="toggleInputVis('kApiKey')">Show</button>
+          </div>
+        </div>
+      </div>
+
+      <details>
+        <summary>Advanced Account Headers / Azure Version</summary>
+        <div class="grid-2" style="margin-top:8px;">
+          <div class="field"><label>Azure API Version</label><input type="text" id="kAzureVer" value="2024-10-21" /></div>
+          <div class="field"><label>Custom Headers (JSON)</label><input type="text" id="kHeaders" placeholder='{"X-Custom":"value"}' /></div>
+        </div>
+      </details>
+
+      <div class="row" style="justify-content:flex-end; margin-top:10px;">
+        <button class="primary" onclick="saveKeyAccount()" id="btnSaveKey">Save API Key</button>
+      </div>
+
+      <!-- Models attached to selected key -->
+      <div id="keyModelsSection" style="display:none;">
+        <div class="divider"></div>
+        <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+          <div>
+            <div style="font-weight:600; font-size:13.5px;">Models Served by This Key</div>
+            <div class="section-sub">Each model added here becomes an independent item you can order in the Overview waterfall.</div>
+          </div>
+          <button type="button" class="sm" onclick="testAllModelsOnSelectedKey()">Test All</button>
+        </div>
+
+        <div id="keyModelsList" class="list" style="margin-bottom:14px;"></div>
+
+        <div style="background:var(--bg); border:1px solid var(--border); border-radius:7px; padding:12px;">
+          <div style="font-size:12px; font-weight:600; margin-bottom:10px;" id="modelFormTitle">Add Model to This Key</div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Model ID</label>
+              <input type="text" id="mModel" placeholder="e.g. deepseek/deepseek-chat" />
+            </div>
+            <div class="field">
+              <label>Display Name (optional)</label>
+              <input type="text" id="mName" placeholder="e.g. DeepSeek V3" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Suitability</label>
+            <div class="row" style="gap:14px; flex-wrap:wrap; padding-top:2px;">
+              <label class="check"><input type="checkbox" class="suit-chk" value="chat" checked onchange="onSuitabilityChange()" /><span>Chat</span></label>
+              <label class="check"><input type="checkbox" class="suit-chk" value="coding" checked onchange="onSuitabilityChange()" /><span>Coding</span></label>
+              <label class="check"><input type="checkbox" class="suit-chk" value="embeddings" onchange="onSuitabilityChange()" /><span>Embeddings</span></label>
+              <label class="check"><input type="checkbox" class="suit-chk" value="rerank" onchange="onSuitabilityChange()" /><span>Rerank</span></label>
+              <label class="check"><input type="checkbox" class="suit-chk" value="tts" onchange="onSuitabilityChange()" /><span>Text to Speech</span></label>
+              <label class="check"><input type="checkbox" class="suit-chk" value="transcription" onchange="onSuitabilityChange()" /><span>Transcription</span></label>
+              <label class="check"><input type="checkbox" class="suit-chk" value="video" onchange="onSuitabilityChange()" /><span>Video</span></label>
+            </div>
+          </div>
+          <div id="textModelFields">
+            <div class="grid-2" style="grid-template-columns: 1fr 1fr 1fr 1fr; gap:10px;">
+              <div class="field"><label>Context Limit</label><input type="number" id="mCtx" value="128000" /></div>
+              <div class="field"><label>Max Output</label><input type="number" id="mOut" value="16384" /></div>
+              <div class="field"><label>Thinking Budget</label><input type="number" id="mThinkBudget" value="8192" /></div>
+              <div class="field">
+                <label>Reasoning Effort</label>
+                <select id="mEffort">
+                  <option value="">Default</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="field" style="margin-bottom:0;">
+              <label>Inputs Supported</label>
+              <div class="row" style="gap:12px; flex-wrap:wrap; padding-top:2px;">
+                <label class="check"><input type="checkbox" class="mod-in" value="text" checked onchange="onModalityCheckChange()" /><span>Text</span></label>
+                <label class="check"><input type="checkbox" class="mod-in" value="image" onchange="onModalityCheckChange()" /><span>Image</span></label>
+                <label class="check"><input type="checkbox" class="mod-in" value="audio" onchange="onModalityCheckChange()" /><span>Audio</span></label>
+                <label class="check"><input type="checkbox" class="mod-in" value="video" onchange="onModalityCheckChange()" /><span>Video</span></label>
+                <label class="check"><input type="checkbox" class="mod-in" value="document" onchange="onModalityCheckChange()" /><span>Document</span></label>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label>Outputs Supported</label>
+              <div class="row" style="gap:12px; flex-wrap:wrap; padding-top:2px;">
+                <label class="check"><input type="checkbox" class="mod-out" value="text" checked onchange="onModalityCheckChange()" /><span>Text</span></label>
+                <label class="check"><input type="checkbox" class="mod-out" value="image" onchange="onModalityCheckChange()" /><span>Image</span></label>
+                <label class="check"><input type="checkbox" class="mod-out" value="audio" onchange="onModalityCheckChange()" /><span>Audio</span></label>
+                <label class="check"><input type="checkbox" class="mod-out" value="video" onchange="onModalityCheckChange()" /><span>Video</span></label>
+                <label class="check"><input type="checkbox" class="mod-out" value="document" onchange="onModalityCheckChange()" /><span>Document</span></label>
+              </div>
+            </div>
+          </div>
+          <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+            <div id="textModelChecks" class="row" style="gap:14px;">
+              <label class="check"><input type="checkbox" id="mThinking" /><span>Native Thinking</span></label>
+              <label class="check"><input type="checkbox" id="mMaxComp" /><span>Use max_completion_tokens</span></label>
+            </div>
+            <div class="row">
+              <button type="button" class="sm" onclick="testModelDraft()">Test</button>
+              <button type="button" class="sm" id="btnCancelModelEdit" style="display:none;" onclick="resetModelForm()">Cancel</button>
+              <button type="button" class="sm primary" id="btnSaveModel" onclick="saveModelToKey()">Add Model</button>
+            </div>
+          </div>
+          <div id="modelTestBox" class="notice"></div>
+        </div>
+      </div>
+      </div>
+        </div>
+      </div>
+
+      <!-- System-wide All Models Catalog & Similarity Clubbing -->
+      <div class="panel" id="allModelsPanel">
+        <div class="row" style="justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+          <div style="font-weight:600; font-size:13.5px;">Models</div>
+          <div class="row" style="gap:8px; flex-wrap:wrap;">
+            <div class="suit-filter-wrap" style="position:relative;">
+              <button type="button" id="btnSuitFilter" class="sm" onclick="toggleSuitFilterMenu(event)">Suitability: All ▾</button>
+              <div id="suitFilterMenu" class="th-filter-menu" style="left:auto; right:0; min-width:175px;" onclick="event.stopPropagation()">
+                <label class="th-filter-opt"><input type="checkbox" class="suit-flt" value="chat" onchange="toggleCatalogSuitFilter('chat', this.checked)" /><span>Chat</span></label>
+                <label class="th-filter-opt"><input type="checkbox" class="suit-flt" value="coding" onchange="toggleCatalogSuitFilter('coding', this.checked)" /><span>Coding</span></label>
+                <label class="th-filter-opt"><input type="checkbox" class="suit-flt" value="embeddings" onchange="toggleCatalogSuitFilter('embeddings', this.checked)" /><span>Embeddings</span></label>
+                <label class="th-filter-opt"><input type="checkbox" class="suit-flt" value="rerank" onchange="toggleCatalogSuitFilter('rerank', this.checked)" /><span>Rerank</span></label>
+                <label class="th-filter-opt"><input type="checkbox" class="suit-flt" value="tts" onchange="toggleCatalogSuitFilter('tts', this.checked)" /><span>Text to Speech</span></label>
+                <label class="th-filter-opt"><input type="checkbox" class="suit-flt" value="transcription" onchange="toggleCatalogSuitFilter('transcription', this.checked)" /><span>Transcription</span></label>
+                <label class="th-filter-opt"><input type="checkbox" class="suit-flt" value="video" onchange="toggleCatalogSuitFilter('video', this.checked)" /><span>Video</span></label>
+                <div style="border-top:1px solid var(--border); margin-top:5px; padding-top:5px;">
+                  <button type="button" class="sm ghost" style="width:100%; padding:3px 6px;" onclick="clearCatalogSuitFilter(event)">All (Clear)</button>
+                </div>
+              </div>
+            </div>
+            <input type="text" id="catalogSearch" placeholder="Search models, IDs, platforms..." oninput="renderModelCatalog()" style="width:230px; padding:5px 9px; font-size:12px;" />
+          </div>
+        </div>
+        <div id="modelCatalogTableWrap"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== PAGE 3: DEEP SEARCH ==================== -->
+<section id="page-search" class="page">
+  <div class="section-head">
+    <div>
+      <h2 class="section-title">Deep Web Search &amp; Page Fetch</h2>
+      <p class="section-sub">Search requests try enabled keys top-to-bottom, then fall back to built-in DuckDuckGo/Bing and direct page fetch.</p>
+    </div>
+  </div>
+
+  <div class="split">
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="panel">
+        <div style="font-weight:600; font-size:13.5px; margin-bottom:12px;" id="searchFormTitle">Add Search / Scrape Key</div>
+        <div class="field">
+          <label>Search Provider</label>
+          <select id="sProvider">
+            <option value="tavily">Tavily Search</option>
+            <option value="exa">Exa Search</option>
+            <option value="brave">Brave Search</option>
+            <option value="serper">Serper (Google)</option>
+            <option value="firecrawl">Firecrawl (Page Fetch)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Key Label</label>
+          <input type="text" id="sLabel" placeholder="e.g. Tavily Personal" />
+        </div>
+        <div class="field">
+          <label>Account Description / Notes</label>
+          <input type="text" id="sDesc" placeholder="e.g. 1,000 req/mo free tier" />
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <div class="row">
+            <input type="password" id="sApiKey" placeholder="tvly-... / exa-... / key" />
+            <button type="button" class="sm" onclick="toggleInputVis('sApiKey')">Show</button>
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <button type="button" class="sm" onclick="testSearchDraft()">Test Key</button>
+          <div class="row">
+            <button type="button" class="sm" id="btnCancelSearchEdit" style="display:none;" onclick="resetSearchForm()">Cancel</button>
+            <button type="button" class="sm primary" id="btnSaveSearch" onclick="saveSearchKey()">Add Search Key</button>
+          </div>
+        </div>
+        <div id="searchTestBox" class="notice"></div>
+      </div>
+
+      <div class="panel">
+        <div style="font-weight:600; font-size:13.5px; margin-bottom:10px;">Router Cooldown &amp; Timeout Policy</div>
+        <div class="grid-2">
+          <div class="field"><label>429 Cooldown (sec)</label><input type="number" id="cdRate" value="60" /></div>
+          <div class="field"><label>5xx Cooldown (sec)</label><input type="number" id="cdErr" value="25" /></div>
+          <div class="field"><label>Auth/Quota Cooldown (sec)</label><input type="number" id="cdAuth" value="300" /></div>
+          <div class="field"><label>Request Timeout (sec)</label><input type="number" id="reqTimeout" value="180" /></div>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="sm" onclick="saveConfig()">Apply Policy</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div id="searchKeysList" class="list"></div>
+      <div id="searchKeysEmpty" class="empty-state" style="display:none;">
+        No search API keys configured. Built-in DuckDuckGo/Bing search and direct HTTP page reading remain available automatically.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== PAGE 4: ROUTING ==================== -->
+<section id="page-routing" class="page">
+  <div class="section-head">
+    <div>
+      <h2 class="section-title">Routing</h2>
+    </div>
+    <button type="button" class="primary" onclick="openCustomListModal()">+ New Custom List</button>
+  </div>
+
+  <div class="panel" style="margin-bottom:16px;">
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; align-items:start;">
+      <div>
+        <label for="routingAlgoSelect">Routing Algorithm</label>
+        <select id="routingAlgoSelect" onchange="onRoutingAlgoChange()">
+          <option value="best_response_first">Best Response First</option>
+          <option value="smart_bandit">Smart Bandit (Thompson + Quota Headroom)</option>
+          <option value="round_robin">Round Robin</option>
+          <option value="lowest_delay">Lowest Delay</option>
+        </select>
+        <div id="routingAlgoDesc" class="section-sub" style="margin-top:6px;">
+          Tries the highest-ranked capable model at the top of the active list first, cascading down on failure.
+        </div>
+      </div>
+
+      <div>
+        <label for="routerEngineSelect">Router Engine</label>
+        <select id="routerEngineSelect" onchange="onRouterEngineChange()">
+          <option value="builtin">Built-in Native Engine</option>
+          <option value="freellmapi">FreeLLMAPI Sidecar Bridge</option>
+        </select>
+        <div id="routerEngineDesc" class="section-sub" style="margin-top:6px;">
+          Routes directly through native multi-dialect waterfall, health tracking, and fallback tiers.
+        </div>
+      </div>
+
+      <div>
+        <label for="compressionModeSelect">Context Compression</label>
+        <select id="compressionModeSelect" onchange="onEngineOptionChange()">
+          <option value="rtk">RTK Tool Compaction (Default)</option>
+          <option value="standard">Standard History</option>
+          <option value="off">Disabled</option>
+        </select>
+        <div class="section-sub" style="margin-top:6px;">
+          Strips ANSI escape codes, collapses repeated log lines, and anchors long tool outputs while keeping cached prefixes intact.
+        </div>
+      </div>
+    </div>
+
+    <div id="freeLlmApiBridgeBox" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; align-items:end;">
+        <div>
+          <label for="freeLlmApiUrl">FreeLLMAPI Gateway URL</label>
+          <input type="text" id="freeLlmApiUrl" placeholder="http://127.0.0.1:3001" onchange="onEngineOptionChange()" />
+        </div>
+        <div>
+          <label for="freeLlmApiKey">Bridge API Key (Optional)</label>
+          <input type="password" id="freeLlmApiKey" placeholder="Leave blank if local auth disabled" onchange="onEngineOptionChange()" />
+        </div>
+        <div class="row" style="gap:10px; justify-content:space-between; flex-wrap:wrap; padding-bottom:2px;">
+          <label style="display:inline-flex; align-items:center; gap:7px; text-transform:none; letter-spacing:0; font-size:12px; color:var(--text-2); margin:0; cursor:pointer;">
+            <input type="checkbox" id="freeLlmApiFallback" onchange="onEngineOptionChange()" style="width:auto;" />
+            Fallback to built-in tiers
+          </label>
+          <button type="button" class="sm" id="testFreeLlmApiBtn" onclick="testFreeLlmApiConnection()">Test Bridge</button>
+        </div>
+      </div>
+      <div id="freeLlmApiTestStatus" class="mono" style="margin-top:8px; color:var(--muted); font-size:11.5px;"></div>
+    </div>
+
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+      <div class="row" style="gap:16px; flex-wrap:wrap;">
+        <label style="display:inline-flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-size:12px; color:var(--text-2); margin:0; cursor:pointer;" title="Automatically learns and clamps rejected max_tokens or unsupported fields per model on HTTP 400/422">
+          <input type="checkbox" id="selfHealingChk" onchange="onEngineOptionChange()" style="width:auto;" />
+          400 Self-Healing
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-size:12px; color:var(--text-2); margin:0; cursor:pointer;" title="Seamlessly issues one continuation turn when non-tool streams truncate at finish_reason=length">
+          <input type="checkbox" id="streamContChk" onchange="onEngineOptionChange()" style="width:auto;" />
+          Auto Length Continuation
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-size:12px; color:var(--text-2); margin:0; cursor:pointer;" title="Detects 3 identical tool calls in recent turns and guides recovery or escalates thinking tier">
+          <input type="checkbox" id="loopGuardChk" onchange="onEngineOptionChange()" style="width:auto;" />
+          Agentic Loop Guard
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-size:12px; color:var(--text-2); margin:0; cursor:pointer;" title="Infers low/medium/high/xhigh complexity automatically when no explicit header or field is supplied">
+          <input type="checkbox" id="autoComplexityChk" onchange="onEngineOptionChange()" style="width:auto;" />
+          Auto Complexity
+        </label>
+      </div>
+      <div class="row" style="gap:8px;">
+        <button type="button" class="sm" onclick="resetCooldowns()">Reset Cooldowns &amp; Breakers</button>
+        <button type="button" class="sm" onclick="resetLearnedCaps()">Clear Learned Caps</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="split" style="grid-template-columns: 310px 1fr;">
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="font-size:11px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted);">Endpoint Lists</div>
+      <div id="routingListsNav" class="list" style="gap:8px;"></div>
+    </div>
+
+    <div class="panel" id="routingQueuePanel">
+      <div class="row" style="justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+        <div>
+          <div style="font-weight:600; font-size:14px;" id="rtSelectedTitle">Coding</div>
+          <div class="mono" style="color:var(--muted); margin-top:3px;" id="rtSelectedMeta">/route/coding · MCP: route_coding</div>
+        </div>
+        <div class="row" id="rtCustomActions" style="display:none;">
+          <button type="button" class="sm" onclick="editSelectedCustomList()">Edit List</button>
+          <button type="button" class="sm ghost" onclick="deleteSelectedCustomList()">Delete</button>
+        </div>
+      </div>
+      <div id="rtListDesc" class="section-sub" style="margin-bottom:12px;"></div>
+      <div id="routingTierRows" class="list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== PAGE 5: API DOCUMENTATION ==================== -->
+<section id="page-docs" class="page">
+  <div class="section-head">
+    <div>
+      <h2 class="section-title">API &amp; MCP Documentation</h2>
+      <p class="section-sub">Integration guide for external agents, Jarvis Master Agent, OpenCode, Claude Code, Antigravity, and scripts.</p>
+    </div>
+    <button type="button" class="primary" onclick="copyFullApiDocs()">Copy Full Docs (Agent Prompt)</button>
+  </div>
+
+  <div class="doc-block">
+    <div style="font-weight:600; font-size:13.5px; margin-bottom:8px;">Active Routing Endpoints &amp; MCP Tools</div>
+    <div id="docsLiveEndpoints"></div>
+  </div>
+
+  <div class="doc-block">
+    <div style="font-weight:600; font-size:13.5px; margin-bottom:6px;">Request Parameters, Complexity &amp; Modality Filtering</div>
+    <div class="cat-spec-list" style="margin-top:8px;">
+      <div class="cat-spec-row"><span>complexity (optional)</span><span class="mono">low | medium | high | xhigh (low starts bottom-up; medium starts mid-list; high runs top-down; xhigh prioritizes thinking models; omitted uses global algorithm)</span></div>
+      <div class="cat-spec-row"><span>preferred_model (optional)</span><span class="mono">Raw model ID, tier/&lt;id&gt;, or club canonical name. Tries all keys/club aliases for that model first, then falls back within the list.</span></div>
+      <div class="cat-spec-row"><span>Modality Validation</span><span class="mono">Payloads containing image, document, audio, or video only route to capable models (HTTP 422 if none). Wrong workload for an endpoint returns HTTP 400.</span></div>
+      <div class="cat-spec-row" style="border-bottom:none;"><span>Audio Dispatcher (/route/audio)</span><span class="mono">Accepts task="tts" (synthesizes speech via Text to Speech list) or task="transcription" + audio_base64/audio_path (via Transcription list).</span></div>
+    </div>
+  </div>
+
+  <div class="doc-block">
+    <div style="font-weight:600; font-size:13.5px; margin-bottom:6px;">REST HTTP Integration</div>
+    <div id="docsRestExamples"></div>
+  </div>
+
+  <div class="doc-block">
+    <div style="font-weight:600; font-size:13.5px; margin-bottom:6px;">MCP Server Integration (HTTP Streamable &amp; Stdio)</div>
+    <div id="docsMcpExamples"></div>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let cfg = {
+  routing_mode: "waterfall",
+  selected_tier_id: "",
+  fallback_from_pinned: true,
+  cooldown_rate_limit_sec: 60,
+  cooldown_error_sec: 25,
+  cooldown_auth_sec: 300,
+  request_timeout_sec: 180,
+  keys: [],
+  search_keys: [],
+  search: {},
+  tiers: [],
+  model_clubs: [],
+  routing_algo: "best_response_first",
+  routing_lists: []
+};
+let presets = [];
+let statusData = null;
+let selectedKeyId = "";
+let editingTierId = "";
+let editingSearchId = "";
+let dragFromIdx = -1;
+let selectedRoutingSlug = "coding";
+let editingCustomSlug = "";
+const selectedCustomPickIds = new Set();
+let rtDragTierId = "";
+let expandedGroupName = "";
+let groupSelectMode = false;
+const selectedForGroup = new Set();
+const testingTierIds = new Set();
+
+function renderTestBadge(t) {
+  if (testingTierIds.has(t.id)) {
+    return `<span class="test-mark pending" title="Testing...">…</span>`;
+  }
+  if (t.last_test_state === "ok") {
+    const tip = `Working (HTTP ${t.last_test_status || 200} · ${t.last_test_ms || 0}ms)`;
+    return `<span class="test-mark ok" title="${esc(tip)}">✓</span>`;
+  }
+  if (t.last_test_state === "fail") {
+    const tip = `Failed (HTTP ${t.last_test_status || 0}): ${t.last_test_error || "Request failed"}`;
+    return `<span class="test-mark fail" title="${esc(tip)}">✕</span>`;
+  }
+  return "";
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => { el.style.display = "none"; }, 2600);
+}
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function toggleInputVis(id) {
+  const el = document.getElementById(id);
+  el.type = el.type === "password" ? "text" : "password";
+}
+
+function switchPage(name, btn) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("page-" + name).classList.add("active");
+  if (btn) btn.classList.add("active");
+  if (name === "routing") renderRoutingPage();
+  if (name === "docs") renderApiDocs();
+}
+
+async function init() {
+  const [pRes, cRes] = await Promise.all([
+    fetch("/api/presets").then(r => r.json()),
+    fetch("/api/config").then(r => r.json())
+  ]);
+  presets = pRes.presets || [];
+  document.getElementById("kPreset").innerHTML = presets.map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join("");
+
+  if (cRes.config) cfg = cRes.config;
+  normalizeCfgArrays();
+
+  selectedKeyId = "";
+  keyEditorOpen = false;
+  keyEditorMode = "";
+
+  hydrateFields();
+  renderAll();
+  pollStatus();
+  setInterval(pollStatus, 600);
+}
+
+let keysSidebarOpen = false;
+let keyEditorOpen = false;
+let keyEditorMode = "";
+
+function toggleKeysSidebar(forceState) {
+  keysSidebarOpen = (typeof forceState === "boolean") ? forceState : !keysSidebarOpen;
+  const sb = document.getElementById("keysSidebar");
+  const btn = document.getElementById("btnToggleKeysSidebar");
+  if (sb) sb.classList.toggle("open", keysSidebarOpen);
+  if (btn) btn.classList.toggle("active", keysSidebarOpen);
+  if (!keysSidebarOpen) hideCursorTip();
+}
+
+function setKeyEditorOpen(open) {
+  keyEditorOpen = !!open;
+  const acc = document.getElementById("keyEditorAccordion");
+  if (acc) acc.classList.toggle("open", keyEditorOpen);
+}
+
+function closeKeyEditor() {
+  selectedKeyId = "";
+  editingTierId = "";
+  keyEditorMode = "";
+  setKeyEditorOpen(false);
+  renderKeysList();
+}
+
+function goToKeysManager() {
+  switchPage("keys", document.querySelector("[data-page=keys]"));
+  toggleKeysSidebar(true);
+  if ((cfg.keys || []).length === 0) openNewKeyMode(false);
+}
+
+function normalizeCfgArrays() {
+  if (!cfg.keys) cfg.keys = [];
+  if (!cfg.tiers) cfg.tiers = [];
+  if (!cfg.search_keys) cfg.search_keys = [];
+  if (!cfg.search) cfg.search = {};
+  if (!cfg.model_clubs) cfg.model_clubs = [];
+  if (!cfg.routing_lists) cfg.routing_lists = [];
+  if (!cfg.routing_algo) cfg.routing_algo = "best_response_first";
+  if (!cfg.router_engine) cfg.router_engine = "builtin";
+  if (!cfg.freellmapi_url) cfg.freellmapi_url = "http://127.0.0.1:3001";
+  if (cfg.freellmapi_api_key === undefined) cfg.freellmapi_api_key = "";
+  if (cfg.freellmapi_fallback_to_builtin === undefined) cfg.freellmapi_fallback_to_builtin = true;
+  if (!cfg.compression_mode) cfg.compression_mode = "rtk";
+  if (cfg.self_healing_enabled === undefined) cfg.self_healing_enabled = true;
+  if (cfg.stream_continuation_enabled === undefined) cfg.stream_continuation_enabled = true;
+  if (cfg.loop_guard_enabled === undefined) cfg.loop_guard_enabled = true;
+  if (cfg.auto_complexity_enabled === undefined) cfg.auto_complexity_enabled = false;
+}
+
+const ROUTING_ALGO_DESCS = {
+  best_response_first: "Routes top (#01) to bottom in list priority order, cascading down on errors or cooldowns.",
+  smart_bandit: "Uses Thompson Beta reliability sampling + latency + rank prior + live quota-headroom damping to balance proven heavy hitters and exploration.",
+  round_robin: "Rotates evenly across eligible models in the target list on each request, cascading if a tier fails.",
+  lowest_delay: "Routes fastest-first using a persistent 50-request reliability & latency window; healthy reliable models come first, unused models sit at the bottom."
+};
+
+const ROUTER_ENGINE_DESCS = {
+  builtin: "Routes directly through native multi-dialect waterfall, health tracking, and fallback tiers.",
+  freellmapi: "Dispatches chat/coding requests to an external FreeLLMAPI gateway with optional automatic fallback to built-in tiers."
+};
+
+function updateRouterEngineUi() {
+  const sel = document.getElementById("routerEngineSelect");
+  const desc = document.getElementById("routerEngineDesc");
+  const box = document.getElementById("freeLlmApiBridgeBox");
+  const mode = sel ? (sel.value || "builtin") : (cfg.router_engine || "builtin");
+  if (desc) desc.textContent = ROUTER_ENGINE_DESCS[mode] || ROUTER_ENGINE_DESCS.builtin;
+  if (box) box.style.display = (mode === "freellmapi") ? "block" : "none";
+}
+
+function hydrateFields() {
+  const rm = document.getElementById("routingMode");
+  if (rm) rm.value = cfg.routing_mode || "waterfall";
+  const fp = document.getElementById("fallbackFromPinned");
+  if (fp) fp.checked = cfg.fallback_from_pinned !== false;
+  const ra = document.getElementById("routingAlgoSelect");
+  if (ra) {
+    ra.value = cfg.routing_algo || "best_response_first";
+    updateRoutingAlgoDesc();
+  }
+  const re = document.getElementById("routerEngineSelect");
+  if (re) re.value = cfg.router_engine || "builtin";
+  const cm = document.getElementById("compressionModeSelect");
+  if (cm) cm.value = cfg.compression_mode || "rtk";
+  const fu = document.getElementById("freeLlmApiUrl");
+  if (fu && document.activeElement !== fu) fu.value = cfg.freellmapi_url || "http://127.0.0.1:3001";
+  const fk = document.getElementById("freeLlmApiKey");
+  if (fk && document.activeElement !== fk) fk.value = cfg.freellmapi_api_key || "";
+  const ff = document.getElementById("freeLlmApiFallback");
+  if (ff) ff.checked = cfg.freellmapi_fallback_to_builtin !== false;
+  const sh = document.getElementById("selfHealingChk");
+  if (sh) sh.checked = cfg.self_healing_enabled !== false;
+  const sc = document.getElementById("streamContChk");
+  if (sc) sc.checked = cfg.stream_continuation_enabled !== false;
+  const lg = document.getElementById("loopGuardChk");
+  if (lg) lg.checked = cfg.loop_guard_enabled !== false;
+  const ac = document.getElementById("autoComplexityChk");
+  if (ac) ac.checked = cfg.auto_complexity_enabled === true;
+  updateRouterEngineUi();
+
+  document.getElementById("cdRate").value = cfg.cooldown_rate_limit_sec || 60;
+  document.getElementById("cdErr").value = cfg.cooldown_error_sec || 25;
+  document.getElementById("cdAuth").value = cfg.cooldown_auth_sec || 300;
+  document.getElementById("reqTimeout").value = cfg.request_timeout_sec || 180;
+  refreshPinnedSelect();
+  onRoutingChange(true);
+}
+
+function onRoutingChange(skipSave) {
+  const rm = document.getElementById("routingMode");
+  const pw = document.getElementById("pinnedWrap");
+  if (rm && pw) pw.style.display = (rm.value === "pinned") ? "block" : "none";
+  if (!skipSave) saveConfig(true);
+}
+
+function onPinnedChange() {
+  saveConfig(true);
+}
+
+function refreshPinnedSelect() {
+  const sel = document.getElementById("selectedTierId");
+  if (!sel) return;
+  const cur = cfg.selected_tier_id || "";
+  sel.innerHTML = (cfg.tiers || []).map((t, i) => {
+    const kl = getKeyLabel(t);
+    return `<option value="${esc(t.id)}">${String(i+1).padStart(2,"0")} · ${esc(t.model)} (${esc(kl)})</option>`;
+  }).join("");
+  if (cur) sel.value = cur;
+}
+
+function getKeyObj(keyId) {
+  return (cfg.keys || []).find(k => k.id === keyId) || null;
+}
+
+function getKeyLabel(t) {
+  const k = getKeyObj(t.key_id);
+  return (k && k.label) ? k.label : (t.key_label || t.provider || "Direct");
+}
+
+function getKeyDesc(t) {
+  const k = getKeyObj(t.key_id);
+  return (k && k.description) ? k.description : "";
+}
+
+function getKeyGroup(keyId) {
+  const k = getKeyObj(keyId);
+  return (k && k.group_name) ? k.group_name.trim() : "";
+}
+
+function getKeyNumberInGroup(keyId, groupName) {
+  if (!groupName) return 0;
+  const gKeys = (cfg.keys || []).filter(k => (k.group_name || "").trim().toLowerCase() === groupName.trim().toLowerCase());
+  const idx = gKeys.findIndex(k => k.id === keyId);
+  return idx >= 0 ? (idx + 1) : 0;
+}
+
+function refreshGroupSuggestions() {
+  const dl = document.getElementById("groupSuggestions");
+  if (!dl) return;
+  const names = [];
+  (cfg.keys || []).forEach(k => {
+    if (k.group_name && !names.includes(k.group_name)) names.push(k.group_name);
+  });
+  dl.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join("");
+}
+
+function renderAll() {
+  refreshPinnedSelect();
+  refreshGroupSuggestions();
+  renderFlowDiagram(true);
+  renderWaterfallList(true);
+  renderRoutingPage();
+  renderKeysList();
+  renderKeyModels();
+  renderModelCatalog();
+  renderSearchKeys();
+  renderApiDocs();
+}
+
+/* ==================== PAGE 1: OVERVIEW & PACKET FLOW ==================== */
+
+function isKeyEnabled(keyId) {
+  if (!keyId) return true;
+  const k = getKeyObj(keyId);
+  return k ? (k.enabled !== false) : true;
+}
+
+function isTierEffectiveEnabled(t) {
+  return !!t && t.enabled !== false && isKeyEnabled(t.key_id);
+}
+
+function resolveOrderedActiveCandidateIndex() {
+  const tiers = cfg.tiers || [];
+  if (tiers.length === 0) return -1;
+  const stMap = {};
+  if (statusData && statusData.tiers) statusData.tiers.forEach(s => { stMap[s.id] = s; });
+
+  const mode = (document.getElementById("routingMode") ? document.getElementById("routingMode").value : (cfg.routing_mode || "waterfall"));
+  const pinnedId = (document.getElementById("selectedTierId") ? document.getElementById("selectedTierId").value : (cfg.selected_tier_id || ""));
+
+  let orderIndices = tiers.map((_, i) => i).filter(i => isTierEffectiveEnabled(tiers[i]));
+  if (mode === "pinned" && pinnedId) {
+    const pIdx = orderIndices.findIndex(i => tiers[i].id === pinnedId);
+    if (pIdx >= 0) {
+      const p = orderIndices[pIdx];
+      const rest = orderIndices.filter((_, k) => k !== pIdx);
+      orderIndices = cfg.fallback_from_pinned !== false ? [p, ...rest] : [p];
+    }
+  }
+  if (orderIndices.length === 0) return -1;
+  for (const idx of orderIndices) {
+    const st = stMap[tiers[idx].id];
+    if (!st || !st.in_cooldown) return idx;
+  }
+  return orderIndices[0];
+}
+
+let showAllTopologyEntries = false;
+let lastFlowSig = "";
+let pollInFlight = false;
+
+function toggleShowAllTopology() {
+  showAllTopologyEntries = !showAllTopologyEntries;
+  renderFlowDiagram(true);
+}
+
+function toggleExpandGroup(gName) {
+  expandedGroupName = (expandedGroupName === gName) ? "" : gName;
+  renderFlowDiagram(true);
+}
+
+function buildTopologyEntries(tiers) {
+  const entries = [];
+  const groupMap = {};
+  tiers.forEach((t, idx) => {
+    const gn = (getKeyGroup(t.key_id) || t.group_name || "").trim();
+    if (gn) {
+      if (!groupMap[gn]) {
+        const gEntry = { kind: "group", groupName: gn, items: [] };
+        groupMap[gn] = gEntry;
+        entries.push(gEntry);
+      }
+      groupMap[gn].items.push({ tier: t, idx });
+    } else {
+      entries.push({ kind: "single", tier: t, idx });
+    }
+  });
+  return entries;
+}
+
+function buildGroupModelNodes(groupItems, stMap, activeTierIds, defaultIdx, groupName) {
+  const byModel = [];
+  const map = {};
+  groupItems.forEach(it => {
+    const m = it.tier.model;
+    if (!map[m]) {
+      const node = { model: m, items: [] };
+      map[m] = node;
+      byModel.push(node);
+    }
+    map[m].items.push(it);
+  });
+
+  return byModel.map(node => {
+    let win = node.items.find(it => activeTierIds.has(it.tier.id) && isTierEffectiveEnabled(it.tier));
+    if (!win) {
+      win = node.items.find(it => it.idx === defaultIdx && isTierEffectiveEnabled(it.tier));
+    }
+    if (!win) {
+      win = node.items.find(it => {
+        const st = stMap[it.tier.id];
+        return isTierEffectiveEnabled(it.tier) && (!st || !st.in_cooldown);
+      });
+    }
+    if (!win) win = node.items[0];
+
+    const isLiveActive = node.items.some(it => activeTierIds.has(it.tier.id));
+    const allOff = node.items.every(it => !isTierEffectiveEnabled(it.tier));
+    const anyReady = node.items.some(it => {
+      const st = stMap[it.tier.id];
+      return isTierEffectiveEnabled(it.tier) && (!st || !st.in_cooldown);
+    });
+    const inCool = !allOff && !anyReady;
+    const keyNum = getKeyNumberInGroup(win.tier.key_id, groupName);
+    const keyTag = keyNum > 0 ? `Key ${keyNum}` : getKeyLabel(win.tier);
+    const winSt = stMap[win.tier.id];
+    const stateLabel = isLiveActive ? "ACTIVE" : (allOff ? "OFF" : (inCool ? `COOL ${winSt ? winSt.cooldown_remaining_sec : 0}s` : "STANDBY"));
+
+    return {
+      model: node.model,
+      winTier: win.tier,
+      winIdx: win.idx,
+      keyCount: node.items.length,
+      keyTag,
+      isActive: isLiveActive,
+      isOff: allOff,
+      inCool,
+      stateLabel
+    };
+  });
+}
+
+function renderFlowDiagram(forceRedraw) {
+  const svg = document.getElementById("flowSvg");
+  const tiers = cfg.tiers || [];
+  const summaryEl = document.getElementById("activeSummary");
+
+  if (tiers.length === 0) {
+    lastFlowSig = "";
+    summaryEl.textContent = "No models configured in waterfall";
+    svg.setAttribute("viewBox", "0 0 920 150");
+    svg.setAttribute("height", "150");
+    svg.innerHTML = `
+      <rect x="24" y="45" width="210" height="58" rx="6" fill="#0a0a0a" stroke="#383838"/>
+      <text x="42" y="70" fill="#ffffff" font-size="12" font-weight="600">OPENCODE HARNESS</text>
+      <text x="42" y="88" fill="#737373" font-size="11">Awaiting configured tiers</text>
+      <line x1="234" y1="74" x2="540" y2="74" stroke="#222222" stroke-dasharray="3 4"/>
+      <rect x="540" y="45" width="350" height="58" rx="6" fill="#0a0a0a" stroke="#222222" stroke-dasharray="4 4"/>
+      <text x="560" y="78" fill="#737373" font-size="12">Add an API key &amp; model under Keys &amp; Models</text>`;
+    return;
+  }
+
+  const stMap = {};
+  if (statusData && statusData.tiers) statusData.tiers.forEach(s => { stMap[s.id] = s; });
+  const activeTierIds = new Set((statusData && statusData.active_tier_ids) ? statusData.active_tier_ids : []);
+  const activeRoutes = (statusData && statusData.active_routes) ? statusData.active_routes : [];
+  const defaultIdx = resolveOrderedActiveCandidateIndex();
+  const mode = (document.getElementById("routingMode") ? document.getElementById("routingMode").value : (cfg.routing_mode || "waterfall"));
+
+  if (activeTierIds.size > 0) {
+    const activeNames = [...new Set(activeRoutes.map(r => r.model || r.tier_id).filter(Boolean))];
+    summaryEl.textContent = `Live routing (${activeRoutes.length} active): ${activeNames.join(", ")}`;
+  } else if (defaultIdx >= 0 && tiers[defaultIdx]) {
+    const at = tiers[defaultIdx];
+    const grpTxt = at.group_name ? ` [${at.group_name}]` : "";
+    summaryEl.textContent = `Idle — default fallback: #${defaultIdx + 1} ${at.model} via ${getKeyLabel(at)}${grpTxt}`;
+  } else {
+    summaryEl.textContent = "All configured tiers are currently disabled";
+  }
+
+  const entries = buildTopologyEntries(tiers);
+  const visibleEntries = showAllTopologyEntries ? entries : entries.slice(0, 8);
+  const expandedGroup = expandedGroupName
+    ? visibleEntries.find(e => e.kind === "group" && e.groupName === expandedGroupName) || null
+    : null;
+  if (expandedGroupName && !expandedGroup) expandedGroupName = "";
+
+  const coolKey = tiers.map(t => (stMap[t.id] && stMap[t.id].in_cooldown ? stMap[t.id].cooldown_remaining_sec : 0) + (isTierEffectiveEnabled(t) ? "" : "off")).join(",");
+  const flowSig = [
+    [...activeTierIds].sort().join(","),
+    expandedGroupName,
+    showAllTopologyEntries ? "all" : "top8",
+    mode,
+    coolKey,
+    tiers.map(t => t.id + ":" + t.model + ":" + getKeyGroup(t.key_id)).join("|")
+  ].join("::");
+
+  const reqSubTxt = `${activeRoutes.length} active request${activeRoutes.length === 1 ? "" : "s"}`;
+  if (!forceRedraw && flowSig === lastFlowSig && svg.innerHTML) {
+    const statNode = document.getElementById("flowRouterStatsText");
+    if (statNode) statNode.textContent = reqSubTxt;
+    return;
+  }
+  lastFlowSig = flowSig;
+
+  const rowH = 54;
+  const col2Count = visibleEntries.length;
+  const col3All = expandedGroup ? buildGroupModelNodes(expandedGroup.items, stMap, activeTierIds, defaultIdx, expandedGroup.groupName) : [];
+  const col3Models = showAllTopologyEntries ? col3All : col3All.slice(0, Math.max(10, col2Count));
+  const maxRows = Math.max(col2Count, col3Models.length, 2);
+  const extraFooter = entries.length > 8 ? 26 : 8;
+  const height = Math.max(170, maxRows * rowH + 22 + extraFooter);
+  svg.setAttribute("viewBox", `0 0 920 ${height}`);
+  svg.setAttribute("height", String(height));
+
+  const srcX = 16, srcW = 186, srcH = 74;
+  const srcY = Math.round((height - srcH) / 2);
+  const dstH = 42;
+  const col2X = expandedGroup ? 270 : 450;
+  const col2W = expandedGroup ? 255 : 446;
+  const col3X = 638;
+  const col3W = 266;
+
+  let out = `
+    <defs>
+      <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="2" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <rect x="${srcX}" y="${srcY}" width="${srcW}" height="${srcH}" rx="6" fill="#0d0d0d" stroke="${activeTierIds.size > 0 ? "#ffffff" : "#444444"}" stroke-width="1.2"/>
+    <text x="${srcX + 14}" y="${srcY + 26}" fill="#ffffff" font-size="11.5" font-weight="600" letter-spacing="0.06em">CLOUD ROUTER</text>
+    <text x="${srcX + 14}" y="${srcY + 45}" fill="#a3a3a3" font-size="10.5">${mode === "pinned" ? "Pinned + Cascade" : "Waterfall Top → Down"}</text>
+    <text id="flowRouterStatsText" x="${srcX + 14}" y="${srcY + 61}" fill="#737373" font-size="10" font-family="ui-monospace,Consolas,monospace">${esc(reqSubTxt)}</text>
+  `;
+
+  const pathsSvg = [];
+  const activeSvg = [];
+  const nodesSvg = [];
+  let expandedGroupNodePos = null;
+
+  visibleEntries.forEach((ent, i) => {
+    const y = 14 + i * rowH;
+    const cy = y + dstH / 2;
+    const sx = srcX + srcW;
+    const sy = srcY + srcH / 2;
+    const c1 = sx + 55;
+    const c2 = col2X - 55;
+    const d = `M ${sx} ${sy} C ${c1} ${sy}, ${c2} ${cy}, ${col2X} ${cy}`;
+
+    let isActive = false;
+    let isOff = false;
+    let inCool = false;
+    let titleTxt = "";
+    let subTxt = "";
+    let stateLabel = "";
+    let isExpanded = false;
+    let clickAttr = "";
+
+    if (ent.kind === "group") {
+      const items = ent.items;
+      isActive = items.some(it => activeTierIds.has(it.tier.id));
+      const allOff = items.every(it => !isTierEffectiveEnabled(it.tier));
+      const anyReady = items.some(it => {
+        const st = stMap[it.tier.id];
+        return isTierEffectiveEnabled(it.tier) && (!st || !st.in_cooldown);
+      });
+      isOff = allOff;
+      inCool = !allOff && !anyReady;
+      isExpanded = (expandedGroup && expandedGroup.groupName === ent.groupName);
+      if (isExpanded) expandedGroupNodePos = { x: col2X + col2W, y: cy };
+
+      const uniqueModels = new Set(items.map(it => it.tier.model)).size;
+      const uniqueKeys = new Set(items.map(it => it.tier.key_id)).size;
+      const activeItem = items.find(it => activeTierIds.has(it.tier.id)) || items.find(it => it.idx === defaultIdx) || items[0];
+      titleTxt = `${String(i + 1).padStart(2, "0")}  ${ent.groupName}`;
+      subTxt = `${uniqueKeys} key${uniqueKeys === 1 ? "" : "s"} · ${uniqueModels} model${uniqueModels === 1 ? "" : "s"}${activeItem ? ` · ${activeItem.tier.model}` : ""}`;
+      stateLabel = isActive ? (isExpanded ? "ACTIVE ▾" : "ACTIVE ›") : (isOff ? "OFF" : (inCool ? "COOLDOWN" : (isExpanded ? "OPEN ▾" : "GROUP ›")));
+      clickAttr = `style="cursor:pointer" onclick="toggleExpandGroup('${esc(ent.groupName).replace(/'/g, "\\'")}')"`;
+    } else {
+      const t = ent.tier;
+      const st = stMap[t.id];
+      isOff = !isTierEffectiveEnabled(t);
+      inCool = !!(st && st.in_cooldown);
+      isActive = activeTierIds.has(t.id);
+      titleTxt = `${String(i + 1).padStart(2, "0")}  ${t.model}`;
+      subTxt = `${getKeyLabel(t)} · ${t.provider}`;
+      stateLabel = isActive ? "ACTIVE" : (isOff ? "OFF" : (inCool ? `COOLDOWN ${st.cooldown_remaining_sec}s` : "STANDBY"));
+    }
+
+    if (isActive) {
+      activeSvg.push(`<path d="${d}" fill="none" class="active-wire"/>`);
+      activeSvg.push(`
+        <circle r="2.8" fill="#ffffff" filter="url(#glow)">
+          <animateMotion dur="1.4s" repeatCount="indefinite" path="${d}" />
+        </circle>
+        <circle r="2" fill="#a3a3a3">
+          <animateMotion dur="1.4s" begin="0.7s" repeatCount="indefinite" path="${d}" />
+        </circle>
+      `);
+    } else {
+      const cls = (inCool || isOff) ? "cooldown-wire" : "fallback-wire";
+      pathsSvg.push(`<path d="${d}" fill="none" class="${cls}"/>`);
+    }
+
+    const stroke = (isActive || isExpanded) ? "#ffffff" : (inCool || isOff ? "#1f1f1f" : "#333333");
+    const fill = (isActive || isExpanded) ? "#121212" : "#080808";
+    const textCol = (isOff || inCool) ? "#666666" : "#ffffff";
+    const stateCol = (isActive || isExpanded) ? "#ffffff" : "#737373";
+
+    nodesSvg.push(`
+      <g ${clickAttr}>
+        <rect x="${col2X}" y="${y}" width="${col2W}" height="${dstH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${(isActive || isExpanded) ? 1.4 : 1}"/>
+        <text x="${col2X + 12}" y="${y + 17}" fill="${textCol}" font-size="11.5" font-weight="600">${esc(titleTxt.slice(0, expandedGroup ? 26 : 40))}</text>
+        <text x="${col2X + 12}" y="${y + 33}" fill="#737373" font-size="10">${esc(subTxt.slice(0, expandedGroup ? 30 : 46))}</text>
+        <text x="${col2X + col2W - 12}" y="${y + 25}" text-anchor="end" fill="${stateCol}" font-size="9.5" font-family="ui-monospace,Consolas,monospace" font-weight="600">${esc(stateLabel)}</text>
+      </g>
+    `);
+  });
+
+  if (entries.length > 8) {
+    const footLabel = showAllTopologyEntries
+      ? "Show fewer items ▴"
+      : `+ ${entries.length - 8} more item(s) below — click to expand ▾`;
+    nodesSvg.push(`
+      <g style="cursor:pointer" onclick="toggleShowAllTopology()">
+        <rect x="${col2X}" y="${height - 24}" width="${col2W}" height="20" rx="4" fill="transparent"/>
+        <text x="${col2X + 12}" y="${height - 9}" fill="#a3a3a3" font-size="10.5" font-family="ui-monospace,Consolas,monospace">${esc(footLabel)}</text>
+      </g>
+    `);
+  }
+
+  // Column 3: Expanded Group's deduplicated models on the right with Key # on the path
+  const labelsSvg = [];
+  if (expandedGroup && expandedGroupNodePos) {
+    col3Models.forEach((mNode, j) => {
+      const y = 14 + j * rowH;
+      const cy = y + dstH / 2;
+      const gx = expandedGroupNodePos.x;
+      const gy = expandedGroupNodePos.y;
+      const d = `M ${gx} ${gy} C ${gx + 46} ${gy}, ${col3X - 46} ${cy}, ${col3X} ${cy}`;
+
+      if (mNode.isActive) {
+        activeSvg.push(`<path d="${d}" fill="none" class="active-wire"/>`);
+        activeSvg.push(`
+          <circle r="2.8" fill="#ffffff" filter="url(#glow)">
+            <animateMotion dur="1.2s" repeatCount="indefinite" path="${d}" />
+          </circle>
+          <circle r="2" fill="#a3a3a3">
+            <animateMotion dur="1.2s" begin="0.6s" repeatCount="indefinite" path="${d}" />
+          </circle>
+        `);
+      } else {
+        const cls = (mNode.inCool || mNode.isOff) ? "cooldown-wire" : "fallback-wire";
+        pathsSvg.push(`<path d="${d}" fill="none" class="${cls}"/>`);
+      }
+
+      // Show Key # badge only on the currently active path
+      if (mNode.isActive) {
+        const mx = Math.round((gx + col3X) / 2);
+        const my = Math.round((gy + cy) / 2);
+        const tagW = Math.max(42, mNode.keyTag.length * 6.5 + 12);
+        labelsSvg.push(`
+          <g>
+            <rect x="${mx - tagW / 2}" y="${my - 9}" width="${tagW}" height="18" rx="4" fill="#000000" stroke="#ffffff" stroke-width="1"/>
+            <text x="${mx}" y="${my + 3.5}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-family="ui-monospace,Consolas,monospace" font-weight="600">${esc(mNode.keyTag.slice(0, 10))}</text>
+          </g>
+        `);
+      }
+
+      const stroke = mNode.isActive ? "#ffffff" : (mNode.inCool || mNode.isOff ? "#1f1f1f" : "#333333");
+      const fill = mNode.isActive ? "#121212" : "#080808";
+      const textCol = (mNode.isOff || mNode.inCool) ? "#666666" : "#ffffff";
+      const stateCol = mNode.isActive ? "#ffffff" : "#737373";
+      const mTitle = `${String(mNode.winIdx + 1).padStart(2, "0")} ${mNode.model}`;
+      const mSub = `${mNode.keyCount} key${mNode.keyCount === 1 ? "" : "s"} · ${mNode.winTier.dialect}`;
+
+      nodesSvg.push(`
+        <g>
+          <rect x="${col3X}" y="${y}" width="${col3W}" height="${dstH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${mNode.isActive ? 1.4 : 1}"/>
+          <text x="${col3X + 12}" y="${y + 17}" fill="${textCol}" font-size="11.5" font-weight="600">${esc(mTitle.slice(0, 26))}</text>
+          <text x="${col3X + 12}" y="${y + 33}" fill="#737373" font-size="10">${esc(mSub.slice(0, 30))}</text>
+          <text x="${col3X + col3W - 12}" y="${y + 25}" text-anchor="end" fill="${stateCol}" font-size="9.5" font-family="ui-monospace,Consolas,monospace" font-weight="600">${esc(mNode.stateLabel)}</text>
+        </g>
+      `);
+    });
+  }
+
+  svg.innerHTML = out + pathsSvg.join("") + activeSvg.join("") + labelsSvg.join("") + nodesSvg.join("");
+}
+
+let targetsPage = 1;
+let targetsPageSize = 10;
+let lastTargetsSig = "";
+
+function setTargetsPageSize(val) {
+  targetsPageSize = Math.max(10, parseInt(val, 10) || 10);
+  targetsPage = 1;
+  renderWaterfallList(true);
+}
+
+function changeTargetsPage(delta) {
+  const total = (cfg.tiers || []).length;
+  const totalPages = Math.max(1, Math.ceil(total / targetsPageSize));
+  targetsPage = Math.min(totalPages, Math.max(1, targetsPage + delta));
+  renderWaterfallList(true);
+}
+
+function renderWaterfallList(forceRedraw) {
+  const listEl = document.getElementById("waterfallList");
+  const emptyEl = document.getElementById("waterfallEmpty");
+  const infoEl = document.getElementById("targetsPageInfo");
+  const prevBtn = document.getElementById("btnTargetsPrev");
+  const nextBtn = document.getElementById("btnTargetsNext");
+  const tiers = cfg.tiers || [];
+
+  if (tiers.length === 0) {
+    lastTargetsSig = "";
+    listEl.innerHTML = "";
+    emptyEl.style.display = "block";
+    if (infoEl) infoEl.textContent = "0–0 of 0";
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+    return;
+  }
+  emptyEl.style.display = "none";
+
+  const total = tiers.length;
+  const totalPages = Math.max(1, Math.ceil(total / targetsPageSize));
+  if (targetsPage > totalPages) targetsPage = totalPages;
+  if (targetsPage < 1) targetsPage = 1;
+  const start = (targetsPage - 1) * targetsPageSize;
+  const end = Math.min(total, start + targetsPageSize);
+  const pageItems = tiers.slice(start, end);
+
+  if (infoEl) infoEl.textContent = `${start + 1}–${end} of ${total} (${targetsPage}/${totalPages})`;
+  if (prevBtn) prevBtn.disabled = (targetsPage <= 1);
+  if (nextBtn) nextBtn.disabled = (targetsPage >= totalPages);
+
+  const stMap = {};
+  if (statusData && statusData.tiers) statusData.tiers.forEach(s => { stMap[s.id] = s; });
+  const activeTierIds = new Set((statusData && statusData.active_tier_ids) ? statusData.active_tier_ids : []);
+
+  const targetsSig = [
+    targetsPage,
+    targetsPageSize,
+    total,
+    pageItems.map(t => {
+      const st = stMap[t.id];
+      return [
+        t.id,
+        t.model,
+        t.enabled !== false ? "1" : "0",
+        isKeyEnabled(t.key_id) ? "1" : "0",
+        testingTierIds.has(t.id) ? "1" : "0",
+        activeTierIds.has(t.id) ? "1" : "0",
+        st && st.in_cooldown ? st.cooldown_remaining_sec : 0,
+        st ? (st.success_count || 0) : 0,
+        t.last_test_state || "",
+        t.last_test_status || 0,
+        t.last_test_ms || 0
+      ].join(":");
+    }).join("|")
+  ].join("::");
+
+  if (!forceRedraw && targetsSig === lastTargetsSig && listEl.innerHTML) {
+    return;
+  }
+  lastTargetsSig = targetsSig;
+
+  const rowsHtml = pageItems.map((t, localIdx) => {
+    const idx = start + localIdx;
+    const st = stMap[t.id];
+    const kl = getKeyLabel(t);
+    const inCool = !!(st && st.in_cooldown);
+    const keyOff = !isKeyEnabled(t.key_id);
+    const tierOff = (t.enabled === false);
+    const isLive = activeTierIds.has(t.id);
+    const isRetired = !!(st && st.retired);
+    const brOpen = !!(st && st.breaker_state === "OPEN" && st.breaker_remaining_sec > 0);
+    const learnedCap = (st && st.learned_max_tokens > 0) ? ` · cap:${st.learned_max_tokens}` : "";
+
+    let stateTxt = "STANDBY";
+    let stateCls = "dim";
+    if (isLive) { stateTxt = "ACTIVE"; stateCls = "active"; }
+    else if (keyOff) { stateTxt = "KEY OFF"; }
+    else if (tierOff) { stateTxt = "DISABLED"; }
+    else if (isRetired) { stateTxt = `RETIRED (${st.retired_reason || "dead"})`; }
+    else if (brOpen) { stateTxt = `BREAKER ${st.breaker_remaining_sec}s`; }
+    else if (inCool) { stateTxt = `COOLDOWN ${st.cooldown_remaining_sec}s`; }
+    else if (st && st.success_count > 0) { stateTxt = `READY · ${st.success_count} OK${learnedCap}`; }
+    else if (learnedCap) { stateTxt = `STANDBY${learnedCap}`; }
+
+    const grp = getKeyGroup(t.key_id) || t.group_name;
+    const kNum = grp ? getKeyNumberInGroup(t.key_id, grp) : 0;
+    const platTxt = grp ? (kNum > 0 ? `${grp} · Key ${kNum}` : grp) : kl;
+    const suits = (t.suitability && t.suitability.length) ? t.suitability.join(", ") : (t.model_type || "general");
+
+    return `
+      <tr class="catalog-row ${(tierOff || keyOff || isRetired) ? "disabled" : ""}">
+        <td class="mono" style="color:var(--muted); width:42px;">${String(idx + 1).padStart(2, "0")}</td>
+        <td style="font-weight:600; color:var(--text);">${esc(t.model)}</td>
+        <td style="color:var(--text-2);">${esc(platTxt)}</td>
+        <td class="mono" style="font-size:11px; color:var(--muted);">${esc(suits)}</td>
+        <td><span class="state-text ${stateCls}" style="border-left:none; padding-left:0;">${esc(stateTxt)}</span></td>
+        <td style="text-align:right; white-space:nowrap;">
+          <div style="display:inline-flex; align-items:center; justify-content:flex-end; gap:10px;">
+            ${isRetired ? `<button type="button" class="sm" onclick="unretireTier('${esc(t.id)}')" title="Clear dead-model auto-retirement">Restore</button>` : ""}
+            <span class="test-wrap">
+              ${renderTestBadge(t)}
+              <button class="sm" onclick="testTierById('${esc(t.id)}')" ${testingTierIds.has(t.id) ? "disabled" : ""}>Test</button>
+            </span>
+            <button type="button" class="key-toggle ${t.enabled !== false ? "on" : ""}" onclick="toggleTier('${esc(t.id)}')" title="${t.enabled !== false ? "Route enabled — click to disable this model route" : "Route disabled — click to enable this model route"}" aria-label="Toggle route ${esc(t.model)}"></button>
+          </div>
+        </td>
+      </tr>`;
+  }).join("");
+
+  listEl.innerHTML = `
+    <table class="catalog-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Model</th>
+          <th>Platform</th>
+          <th>Suitability</th>
+          <th>Status</th>
+          <th style="text-align:right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>`;
+}
+
+let dropInsertIdx = -1;
+function wfDragStart(idx, ev) {
+  dragFromIdx = idx;
+  dropInsertIdx = idx;
+  ev.currentTarget.classList.add("dragging");
+  if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+}
+function wfClearDropMarks() {
+  document.querySelectorAll(".item-row").forEach(e => e.classList.remove("drop-above", "drop-below"));
+}
+function wfDragLeave(el) {
+  el.classList.remove("drop-above", "drop-below");
+}
+function wfDragOver(idx, ev, el) {
+  ev.preventDefault();
+  if (dragFromIdx < 0) return;
+  const rect = el.getBoundingClientRect();
+  const above = (ev.clientY - rect.top) < (rect.height / 2);
+  dropInsertIdx = above ? idx : (idx + 1);
+  wfClearDropMarks();
+  el.classList.add(above ? "drop-above" : "drop-below");
+}
+function wfDrop(ev) {
+  ev.preventDefault();
+  wfClearDropMarks();
+  if (dragFromIdx < 0 || dropInsertIdx < 0) return;
+  let targetIdx = dropInsertIdx;
+  if (dragFromIdx < targetIdx) targetIdx--;
+  if (targetIdx === dragFromIdx) { dragFromIdx = -1; dropInsertIdx = -1; return; }
+  const item = cfg.tiers.splice(dragFromIdx, 1)[0];
+  cfg.tiers.splice(targetIdx, 0, item);
+  dragFromIdx = -1;
+  dropInsertIdx = -1;
+  renderAll();
+  saveConfig(true);
+}
+function wfDragEnd() {
+  dragFromIdx = -1;
+  dropInsertIdx = -1;
+  document.querySelectorAll(".item-row").forEach(e => e.classList.remove("dragging", "drop-above", "drop-below"));
+}
+
+function moveTier(idx, delta) {
+  const n = idx + delta;
+  if (n < 0 || n >= cfg.tiers.length) return;
+  const tmp = cfg.tiers[idx];
+  cfg.tiers[idx] = cfg.tiers[n];
+  cfg.tiers[n] = tmp;
+  renderAll();
+  saveConfig(true);
+}
+
+function toggleTier(id) {
+  const t = cfg.tiers.find(x => x.id === id);
+  if (!t) return;
+  t.enabled = (t.enabled === false);
+  renderAll();
+  saveConfig(true);
+}
+
+function removeTier(id) {
+  cfg.tiers = cfg.tiers.filter(x => x.id !== id);
+  renderAll();
+  saveConfig(true);
+}
+
+async function testTierById(id, quiet) {
+  const t = cfg.tiers.find(x => x.id === id);
+  if (!t) return;
+  testingTierIds.add(id);
+  renderWaterfallList();
+  renderKeyModels();
+  if (!quiet) toast(`Testing ${t.model}...`);
+  try {
+    const res = await fetch("/api/test-tier", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(t)
+    }).then(r => r.json());
+    t.last_test_state = res.ok ? "ok" : "fail";
+    t.last_test_status = res.status || 0;
+    t.last_test_ms = res.latency_ms || 0;
+    t.last_test_error = res.ok ? "" : (res.error || "Failed");
+    testingTierIds.delete(id);
+    renderWaterfallList(true);
+    renderKeyModels();
+    await saveConfig(true);
+    if (!quiet) {
+      if (res.ok) toast(`OK (${res.latency_ms}ms): "${res.reply}"`);
+      else toast(`Failed HTTP ${res.status}: ${res.error}`);
+    }
+  } catch (e) {
+    t.last_test_state = "fail";
+    t.last_test_status = 0;
+    t.last_test_error = e.message || "Network error";
+    testingTierIds.delete(id);
+    renderWaterfallList(true);
+    renderKeyModels();
+    await saveConfig(true);
+    if (!quiet) toast(`Test error: ${e.message}`);
+  } finally {
+    testingTierIds.delete(id);
+    renderWaterfallList();
+    renderKeyModels();
+  }
+}
+
+async function testAllModelsOnSelectedKey() {
+  const k = getKeyObj(selectedKeyId);
+  if (!k) return;
+  const linked = cfg.tiers.filter(t => t.key_id === k.id);
+  if (linked.length === 0) return;
+  toast(`Testing ${linked.length} model(s) on ${k.label}...`);
+  for (const t of linked) {
+    await testTierById(t.id, true);
+  }
+  const okCount = linked.filter(t => t.last_test_state === "ok").length;
+  toast(`Completed: ${okCount}/${linked.length} model(s) passed on ${k.label}.`);
+}
+
+/* ==================== PAGE 2: KEYS & MODELS ==================== */
+
+function refreshRolloverSelect() {
+  const wrap = document.getElementById("kRolloverWrap");
+  const sel = document.getElementById("kRolloverFrom");
+  if (selectedKeyId || !cfg.keys || cfg.keys.length === 0) {
+    wrap.style.display = "none";
+    sel.innerHTML = "";
+    return;
+  }
+  wrap.style.display = "block";
+  const opts = [`<option value="">None — Start with empty model list</option>`];
+  cfg.keys.forEach(k => {
+    const cnt = cfg.tiers.filter(t => t.key_id === k.id).length;
+    opts.push(`<option value="${esc(k.id)}">${esc(k.label)} (${cnt} model${cnt === 1 ? "" : "s"} · ${esc(k.provider)})</option>`);
+  });
+  sel.innerHTML = opts.join("");
+}
+
+function onRolloverSelect() {
+  const srcId = document.getElementById("kRolloverFrom").value;
+  if (!srcId) return;
+  const src = getKeyObj(srcId);
+  if (!src) return;
+  const pIdx = presets.findIndex(p => p.provider === src.provider);
+  if (pIdx >= 0) document.getElementById("kPreset").value = String(pIdx);
+  document.getElementById("kDialect").value = src.dialect || "openai";
+  document.getElementById("kBaseUrl").value = src.base_url || "";
+  document.getElementById("kGroup").value = src.group_name || "";
+  document.getElementById("kAzureVer").value = src.api_version || "2024-10-21";
+  document.getElementById("kHeaders").value = src.custom_headers_json || "";
+  if (!document.getElementById("kLabel").value.trim()) {
+    document.getElementById("kLabel").value = `${src.label} (Copy)`;
+  }
+}
+
+function openNewKeyMode(toggleIfOpen) {
+  if (toggleIfOpen && keyEditorOpen && keyEditorMode === "new") {
+    closeKeyEditor();
+    return;
+  }
+  selectedKeyId = "";
+  editingTierId = "";
+  keyEditorMode = "new";
+  setKeyEditorOpen(true);
+  document.getElementById("keyFormHeading").textContent = "Add API Key Account";
+  document.getElementById("btnDeleteKey").style.display = "none";
+  document.getElementById("btnSaveKey").textContent = "Save API Key";
+  document.getElementById("keyModelsSection").style.display = "none";
+  document.getElementById("kPreset").value = "0";
+  document.getElementById("kLabel").value = "";
+  document.getElementById("kGroup").value = "";
+  document.getElementById("kDesc").value = "";
+  document.getElementById("kApiKey").value = "";
+  document.getElementById("kAzureVer").value = "2024-10-21";
+  document.getElementById("kHeaders").value = "";
+  refreshRolloverSelect();
+  applyKeyPreset();
+  renderKeysList();
+}
+
+function onKeyCardClick(id) {
+  if (keyEditorOpen && keyEditorMode === "edit" && selectedKeyId === id) {
+    closeKeyEditor();
+    return;
+  }
+  selectKey(id);
+}
+
+function applyKeyPreset() {
+  const p = presets[parseInt(document.getElementById("kPreset").value, 10) || 0];
+  if (!p) return;
+  document.getElementById("kDialect").value = p.dialect;
+  document.getElementById("kBaseUrl").value = p.base_url;
+  if (!selectedKeyId) {
+    document.getElementById("mModel").value = p.sample_model || "";
+    document.getElementById("mCtx").value = p.context_limit || 128000;
+    document.getElementById("mOut").value = p.output_limit || 16384;
+  }
+}
+
+function selectKey(id) {
+  const k = getKeyObj(id);
+  if (!k) return;
+  selectedKeyId = id;
+  editingTierId = "";
+  keyEditorMode = "edit";
+  setKeyEditorOpen(true);
+  document.getElementById("keyFormHeading").textContent = `Account: ${k.label}`;
+  document.getElementById("btnDeleteKey").style.display = "inline-block";
+  document.getElementById("btnSaveKey").textContent = "Update API Key";
+  document.getElementById("keyModelsSection").style.display = "block";
+  document.getElementById("kRolloverWrap").style.display = "none";
+
+  const pIdx = presets.findIndex(p => p.provider === k.provider);
+  if (pIdx >= 0) document.getElementById("kPreset").value = String(pIdx);
+  document.getElementById("kDialect").value = k.dialect || "openai";
+  document.getElementById("kLabel").value = k.label || "";
+  document.getElementById("kGroup").value = k.group_name || "";
+  document.getElementById("kDesc").value = k.description || "";
+  document.getElementById("kBaseUrl").value = k.base_url || "";
+  document.getElementById("kApiKey").value = k.api_key || "";
+  document.getElementById("kAzureVer").value = k.api_version || "2024-10-21";
+  document.getElementById("kHeaders").value = k.custom_headers_json || "";
+
+  resetModelForm();
+  const p = presets[pIdx >= 0 ? pIdx : 0];
+  if (p) {
+    document.getElementById("mCtx").value = p.context_limit || 128000;
+    document.getElementById("mOut").value = p.output_limit || 16384;
+  }
+  renderKeysList();
+  renderKeyModels();
+}
+
+function getOrderedKeysForDisplay() {
+  const keys = cfg.keys || [];
+  const placed = new Set();
+  const ordered = [];
+  keys.forEach(k => {
+    if (placed.has(k.id)) return;
+    const grp = (k.group_name || "").trim().toLowerCase();
+    if (!grp) {
+      placed.add(k.id);
+      ordered.push(k);
+    } else {
+      keys.forEach(sib => {
+        if (!placed.has(sib.id) && (sib.group_name || "").trim().toLowerCase() === grp) {
+          placed.add(sib.id);
+          ordered.push(sib);
+        }
+      });
+    }
+  });
+  return ordered;
+}
+
+function showKeyTip(ev, id) {
+  const tip = document.getElementById("cursorTooltip");
+  if (!tip) return;
+  const k = getKeyObj(id);
+  const desc = k && k.description ? k.description.trim() : "";
+  if (!desc) {
+    tip.style.display = "none";
+    return;
+  }
+  tip.textContent = desc;
+  tip.style.display = "block";
+  moveCursorTip(ev);
+}
+
+function moveCursorTip(ev) {
+  const tip = document.getElementById("cursorTooltip");
+  if (!tip || tip.style.display !== "block") return;
+  const left = Math.min(window.innerWidth - tip.offsetWidth - 12, ev.clientX + 12);
+  const top = Math.min(window.innerHeight - tip.offsetHeight - 12, ev.clientY + 18);
+  tip.style.left = Math.max(8, left) + "px";
+  tip.style.top = Math.max(8, top) + "px";
+}
+
+function hideCursorTip() {
+  const tip = document.getElementById("cursorTooltip");
+  if (tip) tip.style.display = "none";
+}
+
+function renderKeysList() {
+  const badge = document.getElementById("keysCountBadge");
+  if (badge) badge.textContent = `API Keys (${cfg.keys.length})`;
+  const el = document.getElementById("keysList");
+  const empty = document.getElementById("keysEmpty");
+  if (cfg.keys.length === 0) {
+    el.innerHTML = "";
+    empty.style.display = "block";
+    return;
+  }
+  empty.style.display = "none";
+
+  const orderedKeys = getOrderedKeysForDisplay();
+  el.innerHTML = orderedKeys.map(k => {
+    const count = cfg.tiers.filter(t => t.key_id === k.id).length;
+    const grp = (k.group_name || "").trim();
+    const kNum = grp ? getKeyNumberInGroup(k.id, grp) : 0;
+    const grpMeta = grp ? `${esc(grp)} · Key ${kNum} · ` : "";
+    const kEnabled = k.enabled !== false;
+    const isSel = (k.id === selectedKeyId && keyEditorOpen && keyEditorMode === "edit");
+    return `
+      <div class="key-card ${isSel ? "selected" : ""} ${kEnabled ? "" : "disabled"}"
+           onclick="onKeyCardClick('${esc(k.id)}')"
+           onmouseenter="showKeyTip(event, '${esc(k.id)}')"
+           onmousemove="moveCursorTip(event)"
+           onmouseleave="hideCursorTip()">
+        <div class="key-card-head">
+          <div class="key-card-title">${esc(k.label)}</div>
+          <button type="button" class="key-toggle ${kEnabled ? "on" : ""}" onclick="toggleKeyEnabled('${esc(k.id)}', event)" title="${kEnabled ? "Key enabled — click to disable routing for this key" : "Key disabled — click to re-enable routing for this key"}" aria-label="Toggle ${esc(k.label)}"></button>
+        </div>
+        <div class="key-card-meta">${grpMeta}${count} model${count === 1 ? "" : "s"}${kEnabled ? "" : " · OFF"}</div>
+      </div>`;
+  }).join("");
+}
+
+async function toggleKeyEnabled(id, ev) {
+  if (ev) ev.stopPropagation();
+  const k = getKeyObj(id);
+  if (!k) return;
+  k.enabled = (k.enabled === false);
+  renderKeysList();
+  renderOverview();
+  renderModelCatalog();
+  await saveConfig(true);
+  toast((k.enabled ? "Enabled " : "Disabled ") + k.label);
+}
+
+async function saveKeyAccount() {
+  const p = presets[parseInt(document.getElementById("kPreset").value, 10) || 0] || { provider: "custom-openai" };
+  const label = document.getElementById("kLabel").value.trim();
+  const baseUrl = document.getElementById("kBaseUrl").value.trim().replace(/\/+$/, "");
+  if (!label || !baseUrl) {
+    toast("Account Label and Base URL are required.");
+    return;
+  }
+  const existing = selectedKeyId ? getKeyObj(selectedKeyId) : null;
+  const keyObj = {
+    id: existing ? existing.id : ("key-" + Date.now().toString(36)),
+    label,
+    group_name: document.getElementById("kGroup").value.trim(),
+    description: document.getElementById("kDesc").value.trim(),
+    provider: existing ? (presets[parseInt(document.getElementById("kPreset").value, 10)]?.provider || existing.provider) : p.provider,
+    dialect: document.getElementById("kDialect").value,
+    base_url: baseUrl,
+    api_key: document.getElementById("kApiKey").value.trim(),
+    api_version: document.getElementById("kAzureVer").value.trim() || "2024-10-21",
+    custom_headers_json: document.getElementById("kHeaders").value.trim(),
+    enabled: existing ? (existing.enabled !== false) : true
+  };
+
+  let rolledCount = 0;
+  if (existing) {
+    const idx = cfg.keys.findIndex(k => k.id === existing.id);
+    cfg.keys[idx] = keyObj;
+    // Propagate updated account info to all tiers using this key
+    cfg.tiers.forEach(t => {
+      if (t.key_id === keyObj.id) {
+        t.key_label = keyObj.label;
+        t.group_name = keyObj.group_name;
+        t.provider = keyObj.provider;
+        t.dialect = keyObj.dialect;
+        t.base_url = keyObj.base_url;
+        t.api_key = keyObj.api_key;
+        t.api_version = keyObj.api_version;
+        t.custom_headers_json = keyObj.custom_headers_json;
+      }
+    });
+  } else {
+    cfg.keys.push(keyObj);
+    const rolloverSrcId = document.getElementById("kRolloverFrom").value;
+    if (rolloverSrcId) {
+      const srcTiers = cfg.tiers.filter(t => t.key_id === rolloverSrcId);
+      srcTiers.forEach((st, i) => {
+        const cloned = JSON.parse(JSON.stringify(st));
+        cloned.id = "tier-" + Date.now().toString(36) + "-" + i + Math.random().toString(36).slice(2, 4);
+        cloned.key_id = keyObj.id;
+        cloned.key_label = keyObj.label;
+        cloned.group_name = keyObj.group_name;
+        cloned.provider = keyObj.provider;
+        cloned.dialect = keyObj.dialect;
+        cloned.base_url = keyObj.base_url;
+        cloned.api_key = keyObj.api_key;
+        cloned.api_version = keyObj.api_version;
+        cloned.custom_headers_json = keyObj.custom_headers_json;
+        cloned.last_test_state = "";
+        cloned.last_test_status = 0;
+        cloned.last_test_ms = 0;
+        cloned.last_test_error = "";
+        cfg.tiers.push(cloned);
+        rolledCount++;
+      });
+    }
+  }
+
+  await saveConfig(true);
+  selectKey(keyObj.id);
+  if (existing) toast("Account key updated.");
+  else if (rolledCount > 0) toast(`Account key saved with ${rolledCount} rolled-over model(s).`);
+  else toast("Account key saved. Now add model(s) below.");
+}
+
+async function deleteSelectedKey() {
+  if (!selectedKeyId) return;
+  cfg.keys = cfg.keys.filter(k => k.id !== selectedKeyId);
+  cfg.tiers = cfg.tiers.filter(t => t.key_id !== selectedKeyId);
+  await saveConfig(true);
+  closeKeyEditor();
+  renderAll();
+  toast("API key and its models removed.");
+}
+
+function getStatusTierMap() {
+  const stMap = {};
+  if (statusData && statusData.tiers) statusData.tiers.forEach(s => { stMap[s.id] = s; });
+  return stMap;
+}
+
+function getEndpointMetricSignature(t) {
+  const k = getKeyObj(t.key_id);
+  const base = ((t.base_url || (k && k.base_url) || "") + "").trim().replace(/\/+$/, "").toLowerCase();
+  const prov = ((t.provider || (k && k.provider) || "") + "").trim().toLowerCase();
+  const mdl = ((t.model || "") + "").trim().toLowerCase();
+  return (base || prov) + "|" + mdl;
+}
+
+function resolveTierMetricStatus(t, stMap) {
+  const direct = stMap[t.id];
+  if (direct && direct.total_samples > 0) return { st: direct, shared: false };
+  const sig = getEndpointMetricSignature(t);
+  let tot = 0, succ = 0, latSum = 0, latCnt = 0;
+  (cfg.tiers || []).forEach(other => {
+    if (other.id === t.id) return;
+    if (getEndpointMetricSignature(other) !== sig) return;
+    const os = stMap[other.id];
+    if (!os || !(os.total_samples > 0)) return;
+    tot += os.total_samples || 0;
+    const ls = os.latency_samples || 0;
+    succ += ls;
+    if (ls > 0 && os.avg_latency_ms > 0) {
+      latSum += os.avg_latency_ms * ls;
+      latCnt += ls;
+    }
+  });
+  if (tot > 0) {
+    return {
+      st: {
+        total_samples: tot,
+        latency_samples: succ,
+        reliability_pct: Math.round((succ * 1000) / tot) / 10,
+        avg_latency_ms: latCnt > 0 ? Math.round(latSum / latCnt) : 0
+      },
+      shared: true
+    };
+  }
+  return { st: direct, shared: false };
+}
+
+function formatRouteScoreText(st, fallbackLabel, isShared) {
+  if (!st || !(st.total_samples > 0)) return fallbackLabel || "unmeasured";
+  const rel = Math.round(st.reliability_pct || 0);
+  const tag = isShared ? " (prov)" : ` (${st.total_samples}/50)`;
+  if (st.latency_samples > 0) {
+    return `${rel}% · ${Math.round(st.avg_latency_ms || 0)}ms${tag}`;
+  }
+  return `${rel}%${tag}`;
+}
+
+function renderKeyModels() {
+  const list = document.getElementById("keyModelsList");
+  const k = getKeyObj(selectedKeyId);
+  if (!k) { list.innerHTML = ""; return; }
+
+  const linked = cfg.tiers.filter(t => t.key_id === k.id);
+  if (linked.length === 0) {
+    list.innerHTML = `<div class="empty-state">No models attached to this key yet. Add one below.</div>`;
+    return;
+  }
+
+  const stMap = getStatusTierMap();
+  list.innerHTML = linked.map(t => {
+    const rank = cfg.tiers.findIndex(x => x.id === t.id) + 1;
+    const st = stMap[t.id];
+    const inMods = (t.input_modalities && t.input_modalities.length) ? t.input_modalities.join(",") : "text";
+    const outMods = (t.output_modalities && t.output_modalities.length) ? t.output_modalities.join(",") : "text";
+    const resolved = resolveTierMetricStatus(t, stMap);
+    const scoreTxt = (resolved.st && resolved.st.total_samples > 0) ? ` · ${formatRouteScoreText(resolved.st, "", resolved.shared)}` : "";
+    const retFlag = (st && st.retired) ? ` · RETIRED (${esc(st.retired_reason || "404/410")})` : "";
+    const brFlag = (st && st.breaker_state === "OPEN" && st.breaker_remaining_sec > 0) ? ` · BREAKER ${st.breaker_remaining_sec}s` : "";
+    const capFlag = (st && st.learned_max_tokens > 0) ? ` · cap:${st.learned_max_tokens}` : "";
+    const failNote = (t.last_test_state === "fail" && t.last_test_error)
+      ? `<div class="mono" style="color:#737373; margin-top:3px;">Test failed (${t.last_test_status || 0}): ${esc(t.last_test_error.slice(0, 120))}</div>`
+      : "";
+    return `
+      <div class="item-row ${(t.enabled === false || (st && st.retired)) ? "disabled" : ""}" style="grid-template-columns: 1fr auto;">
+        <div style="min-width:0;">
+          <div class="item-title">
+            <span>${esc(t.model)}</span>
+            <span class="state-text">${t.enabled === false ? "DISABLED · " : ""}Waterfall #${String(rank).padStart(2, "0")}${retFlag}${brFlag}${capFlag}</span>
+          </div>
+          <div class="item-sub mono">
+            ${t.name && t.name !== t.model ? `${esc(t.name)} · ` : ""}${t.model_type === "audio" ? "AUDIO" : (t.model_type === "embeddings" ? "EMBEDDINGS" : (t.model_type === "rerank" ? "RERANK" : `${Math.round((t.context_limit||128000)/1000)}K ctx · ${t.output_limit} out${t.thinking_enabled ? " · thinking" : ""}`))} · in:[${esc(inMods)}] out:[${esc(outMods)}]${scoreTxt}
+          </div>
+          ${failNote}
+        </div>
+        <div class="item-actions">
+          ${(st && st.retired) ? `<button type="button" class="sm" onclick="unretireTier('${esc(t.id)}')">Restore</button>` : ""}
+          <span class="test-wrap">
+            ${renderTestBadge(t)}
+            <button class="sm" onclick="testTierById('${esc(t.id)}')" ${testingTierIds.has(t.id) ? "disabled" : ""}>Test</button>
+          </span>
+          <button class="sm" onclick="editModelTier('${esc(t.id)}')">Edit</button>
+          <button class="sm ghost" onclick="removeTier('${esc(t.id)}')">Remove</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function setModalityChecks(cls, vals) {
+  const arr = (vals && vals.length) ? vals : ["text"];
+  document.querySelectorAll("." + cls).forEach(cb => { cb.checked = arr.includes(cb.value); });
+}
+
+function getModalityChecks(cls) {
+  const out = [];
+  document.querySelectorAll("." + cls).forEach(cb => { if (cb.checked) out.push(cb.value); });
+  return out.length ? out : ["text"];
+}
+
+function getSuitabilityChecks() {
+  const out = [];
+  document.querySelectorAll(".suit-chk").forEach(cb => { if (cb.checked) out.push(cb.value); });
+  return out.length ? out : ["chat", "coding"];
+}
+
+function setSuitabilityChecks(vals) {
+  const arr = (vals && vals.length) ? vals : ["chat", "coding"];
+  document.querySelectorAll(".suit-chk").forEach(cb => { cb.checked = arr.includes(cb.value); });
+  onSuitabilityChange();
+}
+
+function deriveModelTypeFromSuitability(suits) {
+  const s = new Set((suits || []).map(x => String(x).toLowerCase()));
+  if (s.has("chat") || s.has("coding")) return "general";
+  if (s.has("rerank")) return "rerank";
+  if (s.has("embeddings")) return "embeddings";
+  if (s.has("tts") || s.has("transcription") || s.has("stt")) return "audio";
+  if (s.has("video")) return "video";
+  return "general";
+}
+
+function onSuitabilityChange() {
+  const suits = getSuitabilityChecks();
+  const hasTextCap = suits.includes("chat") || suits.includes("coding");
+  const f = document.getElementById("textModelFields");
+  const c = document.getElementById("textModelChecks");
+  if (f) f.style.display = hasTextCap ? "block" : "none";
+  if (c) c.style.visibility = hasTextCap ? "visible" : "hidden";
+}
+
+function onModalityCheckChange() {
+  const inMods = getModalityChecks("mod-in");
+  const outMods = getModalityChecks("mod-out");
+  const inAudio = inMods.includes("audio");
+  const outAudio = outMods.includes("audio");
+  const inText = inMods.includes("text");
+  const outText = outMods.includes("text");
+
+  const suits = getSuitabilityChecks();
+  const nonSpeech = suits.includes("embeddings") || suits.includes("rerank") || suits.includes("video");
+  const trCb = document.querySelector('.suit-chk[value="transcription"]');
+  const ttsCb = document.querySelector('.suit-chk[value="tts"]');
+  if (!nonSpeech) {
+    if (inAudio && outText && trCb) trCb.checked = true;
+    if (inText && outAudio && ttsCb) ttsCb.checked = true;
+    if (inAudio && outAudio) {
+      if (trCb) trCb.checked = true;
+      if (ttsCb) ttsCb.checked = true;
+    }
+  }
+  onSuitabilityChange();
+}
+
+function resetModelForm() {
+  editingTierId = "";
+  document.getElementById("modelFormTitle").textContent = "Add Model to This Key";
+  document.getElementById("btnSaveModel").textContent = "Add Model";
+  document.getElementById("btnCancelModelEdit").style.display = "none";
+  document.getElementById("mModel").value = "";
+  document.getElementById("mName").value = "";
+  document.getElementById("mEffort").value = "";
+  document.getElementById("mThinking").checked = false;
+  document.getElementById("mMaxComp").checked = false;
+  document.getElementById("mThinkBudget").value = "8192";
+  setSuitabilityChecks(["chat", "coding"]);
+  setModalityChecks("mod-in", ["text"]);
+  setModalityChecks("mod-out", ["text"]);
+  document.getElementById("modelTestBox").style.display = "none";
+}
+
+function editModelTier(tierId) {
+  const t = cfg.tiers.find(x => x.id === tierId);
+  if (!t) return;
+  editingTierId = t.id;
+  document.getElementById("modelFormTitle").textContent = `Edit Model: ${t.model}`;
+  document.getElementById("btnSaveModel").textContent = "Update Model";
+  document.getElementById("btnCancelModelEdit").style.display = "inline-block";
+  document.getElementById("mModel").value = t.model || "";
+  document.getElementById("mName").value = t.name || "";
+  document.getElementById("mCtx").value = t.context_limit || 128000;
+  document.getElementById("mOut").value = t.output_limit || 16384;
+  document.getElementById("mEffort").value = t.reasoning_effort || "";
+  document.getElementById("mThinking").checked = !!t.thinking_enabled;
+  document.getElementById("mThinkBudget").value = (t.thinking_budget === 0 || t.thinking_budget > 0) ? String(t.thinking_budget) : "8192";
+  const suits = (t.suitability && t.suitability.length)
+    ? t.suitability
+    : (t.model_type === "embeddings" ? ["embeddings"] : (t.model_type === "audio" ? ["tts"] : ["chat", "coding"]));
+  setSuitabilityChecks(suits);
+  document.getElementById("mMaxComp").checked = !!t.use_max_completion_tokens;
+  setModalityChecks("mod-in", t.input_modalities);
+  setModalityChecks("mod-out", t.output_modalities);
+}
+
+function buildModelDraft() {
+  const k = getKeyObj(selectedKeyId);
+  if (!k) { toast("Save or select an API key first."); return null; }
+  const model = document.getElementById("mModel").value.trim();
+  if (!model) { toast("Model ID is required."); return null; }
+  const name = document.getElementById("mName").value.trim() || model;
+  const suits = getSuitabilityChecks();
+  return {
+    id: editingTierId || ("tier-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)),
+    key_id: k.id,
+    key_label: k.label,
+    group_name: k.group_name || "",
+    name,
+    provider: k.provider,
+    dialect: k.dialect,
+    base_url: k.base_url,
+    api_key: k.api_key,
+    api_version: k.api_version,
+    custom_headers_json: k.custom_headers_json,
+    model,
+    enabled: true,
+    suitability: suits,
+    model_type: deriveModelTypeFromSuitability(suits),
+    input_modalities: getModalityChecks("mod-in"),
+    output_modalities: getModalityChecks("mod-out"),
+    context_limit: parseInt(document.getElementById("mCtx").value, 10) || 128000,
+    output_limit: parseInt(document.getElementById("mOut").value, 10) || 16384,
+    reasoning_effort: document.getElementById("mEffort").value,
+    thinking_enabled: document.getElementById("mThinking").checked,
+    thinking_budget: (function() { const v = parseInt(document.getElementById("mThinkBudget").value, 10); return isNaN(v) ? 8192 : Math.max(0, v); })(),
+    use_max_completion_tokens: document.getElementById("mMaxComp").checked
+  };
+}
+
+async function saveModelToKey() {
+  const draft = buildModelDraft();
+  if (!draft) return;
+  if (editingTierId) {
+    const idx = cfg.tiers.findIndex(x => x.id === editingTierId);
+    if (idx >= 0) {
+      draft.enabled = cfg.tiers[idx].enabled;
+      cfg.tiers[idx] = draft;
+    }
+  } else {
+    cfg.tiers.push(draft);
+  }
+  await saveConfig(true);
+  resetModelForm();
+  renderAll();
+  toast(editingTierId ? "Model updated." : "Model added to waterfall.");
+}
+
+async function testModelDraft() {
+  const draft = buildModelDraft();
+  if (!draft) return;
+  const box = document.getElementById("modelTestBox");
+  box.style.display = "block";
+  box.textContent = `Testing ${draft.model} via ${draft.key_label}...`;
+  const res = await fetch("/api/test-tier", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft)
+  }).then(r => r.json());
+  box.textContent = res.ok
+    ? `[OK HTTP ${res.status}] ${res.latency_ms}ms — "${res.reply}"`
+    : `[FAILED HTTP ${res.status}] (${res.latency_ms}ms) ${res.error}`;
+}
+
+/* ==================== SYSTEM MODEL CATALOG & CLUBBING ==================== */
+
+let clubTargetKey = "";
+let clubSelectedCands = new Set();
+let catalogSort = { col: "", dir: "" }; // col: name|input|output|platforms, dir: asc|desc|""
+let catalogTypeFilter = new Set(); // empty = all; non-empty = general|audio|embeddings
+let catalogSuitFilter = new Set(); // empty = all; non-empty = chat|coding|embeddings|stt|tts|transcription
+let catalogTypeMenuOpen = false;
+let catalogSuitMenuOpen = false;
+let expandedCatalogKey = "";
+
+document.addEventListener("click", (ev) => {
+  if (catalogTypeMenuOpen && !ev.target.closest(".th-type-wrap")) {
+    catalogTypeMenuOpen = false;
+    const m = document.getElementById("typeFilterMenu");
+    if (m) m.classList.remove("open");
+  }
+  if (catalogSuitMenuOpen && !ev.target.closest(".suit-filter-wrap")) {
+    catalogSuitMenuOpen = false;
+    const m = document.getElementById("suitFilterMenu");
+    if (m) m.classList.remove("open");
+  }
+});
+
+function toggleSuitFilterMenu(ev) {
+  if (ev) ev.stopPropagation();
+  catalogSuitMenuOpen = !catalogSuitMenuOpen;
+  const m = document.getElementById("suitFilterMenu");
+  if (m) m.classList.toggle("open", catalogSuitMenuOpen);
+}
+
+function toggleCatalogSuitFilter(s, checked) {
+  if (checked) catalogSuitFilter.add(s);
+  else catalogSuitFilter.delete(s);
+  updateSuitFilterButton();
+  renderModelCatalog();
+}
+
+function clearCatalogSuitFilter(ev) {
+  if (ev) ev.stopPropagation();
+  catalogSuitFilter.clear();
+  document.querySelectorAll(".suit-flt").forEach(cb => { cb.checked = false; });
+  catalogSuitMenuOpen = false;
+  const m = document.getElementById("suitFilterMenu");
+  if (m) m.classList.remove("open");
+  updateSuitFilterButton();
+  renderModelCatalog();
+}
+
+function updateSuitFilterButton() {
+  const btn = document.getElementById("btnSuitFilter");
+  if (!btn) return;
+  const n = catalogSuitFilter.size;
+  btn.textContent = n > 0 ? `Suitability (${n}) ▾` : "Suitability: All ▾";
+  btn.style.borderColor = n > 0 ? "#ffffff" : "";
+  btn.style.color = n > 0 ? "#ffffff" : "";
+}
+
+function formatTokens(n) {
+  const num = Number(n) || 0;
+  if (num <= 0) return "—";
+  if (num >= 1000000) {
+    const m = num / 1048576;
+    return (Math.abs(m - Math.round(m)) < 0.06 ? String(Math.round(m)) : m.toFixed(1)) + "M";
+  }
+  if (num >= 1000) return Math.round(num / 1000) + "K";
+  return String(num);
+}
+
+function cycleCatalogSort(col) {
+  if (col === "name") {
+    if (catalogSort.col !== "name") catalogSort = { col: "name", dir: "asc" };
+    else if (catalogSort.dir === "asc") catalogSort = { col: "name", dir: "desc" };
+    else catalogSort = { col: "", dir: "" };
+  } else {
+    if (catalogSort.col !== col) catalogSort = { col, dir: "desc" };
+    else if (catalogSort.dir === "desc") catalogSort = { col, dir: "asc" };
+    else catalogSort = { col: "", dir: "" };
+  }
+  renderModelCatalog();
+}
+
+function toggleTypeFilterMenu(ev) {
+  if (ev) ev.stopPropagation();
+  catalogTypeMenuOpen = !catalogTypeMenuOpen;
+  const m = document.getElementById("typeFilterMenu");
+  if (m) m.classList.toggle("open", catalogTypeMenuOpen);
+}
+
+function toggleCatalogTypeFilter(tp, checked) {
+  if (checked) catalogTypeFilter.add(tp);
+  else catalogTypeFilter.delete(tp);
+  renderModelCatalog();
+}
+
+function clearCatalogTypeFilter(ev) {
+  if (ev) ev.stopPropagation();
+  catalogTypeFilter.clear();
+  catalogTypeMenuOpen = false;
+  renderModelCatalog();
+}
+
+function toggleCatalogRow(entryKey) {
+  const next = (expandedCatalogKey === entryKey) ? "" : entryKey;
+  const prev = expandedCatalogKey;
+  expandedCatalogKey = next;
+
+  const wrap = document.getElementById("modelCatalogTableWrap");
+  if (!wrap) return;
+
+  if (prev) {
+    wrap.querySelectorAll("tr.catalog-row").forEach(tr => {
+      if (tr.getAttribute("data-cat-key") === prev) tr.classList.remove("expanded");
+    });
+    wrap.querySelectorAll(".cat-expand-acc").forEach(acc => {
+      if (acc.getAttribute("data-cat-key") === prev) {
+        acc.classList.remove("open");
+        const dr = acc.closest("tr.catalog-detail-row");
+        if (dr) dr.classList.add("hidden-border");
+      }
+    });
+  }
+  if (next) {
+    wrap.querySelectorAll("tr.catalog-row").forEach(tr => {
+      if (tr.getAttribute("data-cat-key") === next) tr.classList.add("expanded");
+    });
+    wrap.querySelectorAll(".cat-expand-acc").forEach(acc => {
+      if (acc.getAttribute("data-cat-key") === next) {
+        acc.classList.add("open");
+        const dr = acc.closest("tr.catalog-detail-row");
+        if (dr) dr.classList.remove("hidden-border");
+      }
+    });
+  }
+}
+
+function buildModelCatalog() {
+  const clubs = cfg.model_clubs || [];
+  const memberToClub = {};
+  clubs.forEach(c => {
+    (c.members || []).forEach(m => {
+      const k = String(m || "").trim().toLowerCase();
+      if (k && !memberToClub[k]) memberToClub[k] = c;
+    });
+  });
+
+  const entryMap = {};
+  const entries = [];
+
+  (cfg.tiers || []).forEach((t, tierIdx) => {
+    const rawModel = (t.model || "").trim();
+    if (!rawModel) return;
+    const rawLower = rawModel.toLowerCase();
+    const club = memberToClub[rawLower] || null;
+    const entryKey = club ? ("club:" + club.id) : ("raw:" + rawLower);
+
+    let ent = entryMap[entryKey];
+    if (!ent) {
+      ent = {
+        entryKey,
+        isClub: !!club,
+        clubId: club ? club.id : "",
+        canonicalName: (club && club.canonical_name) ? club.canonical_name : (t.name && t.name.trim() ? t.name.trim() : rawModel),
+        primaryModel: rawModel,
+        members: [],
+        memberLowers: new Set(),
+        types: new Set(),
+        suitabilities: new Set(),
+        inModalities: new Set(),
+        outModalities: new Set(),
+        providersMap: {},
+        tiers: [],
+        maxInputTokens: -1,
+        maxOutputTokens: -1,
+        hasThinking: false
+      };
+      entryMap[entryKey] = ent;
+      entries.push(ent);
+    }
+
+    const mt = (t.model_type || "general").toLowerCase();
+    ent.tiers.push({ tier: t, rank: tierIdx + 1 });
+    if (!ent.memberLowers.has(rawLower)) {
+      ent.memberLowers.add(rawLower);
+      ent.members.push(rawModel);
+    }
+    ent.types.add(mt);
+    const tierSuits = (t.suitability && t.suitability.length)
+      ? t.suitability
+      : (mt === "embeddings" ? ["embeddings"] : (mt === "audio" ? ["tts"] : ["chat", "coding"]));
+    tierSuits.forEach(s => ent.suitabilities.add(String(s).toLowerCase()));
+    (t.input_modalities || ["text"]).forEach(m => ent.inModalities.add(m));
+    (t.output_modalities || ["text"]).forEach(m => ent.outModalities.add(m));
+    if (t.thinking_enabled) ent.hasThinking = true;
+
+    if (mt === "general") {
+      const ctx = parseInt(t.context_limit, 10) || 0;
+      const outL = parseInt(t.output_limit, 10) || 0;
+      if (ctx > ent.maxInputTokens) ent.maxInputTokens = ctx;
+      if (outL > ent.maxOutputTokens) ent.maxOutputTokens = outL;
+    }
+
+    const kId = t.key_id || ("anon:" + (t.provider || "direct"));
+    const grp = getKeyGroup(t.key_id);
+    const kNum = grp ? getKeyNumberInGroup(t.key_id, grp) : 0;
+    const shortProv = grp ? (kNum > 0 ? `${grp} · Key ${kNum}` : grp) : getKeyLabel(t);
+    const effActive = isTierEffectiveEnabled(t);
+
+    if (!ent.providersMap[kId]) {
+      ent.providersMap[kId] = {
+        keyId: kId,
+        label: shortProv,
+        active: effActive
+      };
+    } else if (effActive) {
+      ent.providersMap[kId].active = true;
+    }
+  });
+
+  const stMap = getStatusTierMap();
+  entries.forEach(ent => {
+    if (ent.isClub && !ent.canonicalName) {
+      ent.canonicalName = ent.members[0] || ent.primaryModel;
+    }
+    ent.providers = Object.values(ent.providersMap);
+    ent.activeProviders = ent.providers.filter(p => p.active).length;
+    ent.totalProviders = ent.providers.length;
+    ent.allDisabled = (ent.activeProviders === 0);
+
+    let totSamp = 0, okSamp = 0, latWeightedSum = 0, okLatCount = 0;
+    ent.tiers.forEach(({ tier: t }) => {
+      const st = stMap[t.id];
+      if (!st || !(st.total_samples > 0)) return;
+      const n = st.total_samples || 0;
+      const s = st.latency_samples || 0;
+      totSamp += n;
+      okSamp += s;
+      if (s > 0 && st.avg_latency_ms > 0) {
+        latWeightedSum += st.avg_latency_ms * s;
+        okLatCount += s;
+      }
+    });
+    ent.aggSamples = totSamp;
+    ent.aggRelPct = totSamp > 0 ? Math.round((okSamp * 1000) / totSamp) / 10 : -1;
+    ent.aggAvgMs = okLatCount > 0 ? Math.round(latWeightedSum / okLatCount) : 0;
+  });
+
+  entries.sort((a, b) => {
+    if (a.allDisabled !== b.allDisabled) return a.allDisabled ? 1 : -1;
+    return a.canonicalName.toLowerCase().localeCompare(b.canonicalName.toLowerCase());
+  });
+
+  return entries;
+}
+
+function renderModelCatalog() {
+  const wrap = document.getElementById("modelCatalogTableWrap");
+  if (!wrap) return;
+  const entries = buildModelCatalog();
+  if (entries.length === 0) {
+    wrap.innerHTML = `<div class="empty-state">No models added to any API key yet.</div>`;
+    return;
+  }
+
+  const q = (document.getElementById("catalogSearch")?.value || "").trim().toLowerCase();
+  let filtered = entries.filter(ent => {
+    if (catalogTypeFilter.size > 0) {
+      const typeMatch = [...catalogTypeFilter].some(ft => ent.types.has(ft));
+      if (!typeMatch) return false;
+    }
+    if (catalogSuitFilter.size > 0) {
+      const suitMatch = [...catalogSuitFilter].some(fs => ent.suitabilities.has(fs));
+      if (!suitMatch) return false;
+    }
+    if (!q) return true;
+    if (ent.canonicalName.toLowerCase().includes(q)) return true;
+    if (ent.members.some(m => m.toLowerCase().includes(q))) return true;
+    if (ent.providers.some(p => p.label.toLowerCase().includes(q))) return true;
+    if ([...ent.types].some(tp => tp.includes(q))) return true;
+    if ([...ent.inModalities, ...ent.outModalities].some(md => md.includes(q))) return true;
+    return false;
+  });
+
+  if (catalogSort.col && catalogSort.dir) {
+    const dirMul = catalogSort.dir === "asc" ? 1 : -1;
+    filtered = [...filtered].sort((a, b) => {
+      if (catalogSort.col === "name") {
+        return a.canonicalName.toLowerCase().localeCompare(b.canonicalName.toLowerCase()) * dirMul;
+      }
+      if (catalogSort.col === "input") {
+        const av = a.maxInputTokens, bv = b.maxInputTokens;
+        if (av === bv) return a.canonicalName.toLowerCase().localeCompare(b.canonicalName.toLowerCase());
+        return (av - bv) * dirMul;
+      }
+      if (catalogSort.col === "output") {
+        const av = a.maxOutputTokens, bv = b.maxOutputTokens;
+        if (av === bv) return a.canonicalName.toLowerCase().localeCompare(b.canonicalName.toLowerCase());
+        return (av - bv) * dirMul;
+      }
+      if (catalogSort.col === "platforms") {
+        const av = a.activeProviders, bv = b.activeProviders;
+        if (av !== bv) return (av - bv) * dirMul;
+        return (a.totalProviders - b.totalProviders) * dirMul;
+      }
+      if (catalogSort.col === "score") {
+        if (a.aggRelPct < 0 && b.aggRelPct >= 0) return 1;
+        if (a.aggRelPct >= 0 && b.aggRelPct < 0) return -1;
+        if (a.aggRelPct !== b.aggRelPct) return (a.aggRelPct - b.aggRelPct) * dirMul;
+        const la = a.aggAvgMs > 0 ? a.aggAvgMs : 999999;
+        const lb = b.aggAvgMs > 0 ? b.aggAvgMs : 999999;
+        return (lb - la) * dirMul;
+      }
+      return 0;
+    });
+  }
+
+  if (expandedCatalogKey && !filtered.some(e => e.entryKey === expandedCatalogKey)) {
+    expandedCatalogKey = "";
+  }
+
+  const sortInd = (col) => {
+    if (catalogSort.col !== col || !catalogSort.dir) return "";
+    return `<span class="sort-ind">${catalogSort.dir === "asc" ? "▲" : "▼"}</span>`;
+  };
+  const typeLabelMap = { general: "General", audio: "Audio", embeddings: "Embeddings", rerank: "Rerank" };
+  const typeChecksHtml = ["general", "audio", "embeddings", "rerank"].map(tp => `
+    <label class="th-filter-opt" onclick="event.stopPropagation()">
+      <input type="checkbox" ${catalogTypeFilter.has(tp) ? "checked" : ""} onchange="toggleCatalogTypeFilter('${tp}', this.checked)" />
+      <span>${typeLabelMap[tp]}</span>
+    </label>
+  `).join("");
+
+  const clubIconSvg = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4" r="2"/><circle cx="4" cy="12" r="2"/><circle cx="12.5" cy="8" r="2"/><path d="M6 4h1.5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6"/><path d="M9.5 8h1"/></svg>`;
+
+  const stMap = getStatusTierMap();
+  const bodyHtml = filtered.length === 0
+    ? `<tr><td colspan="6"><div class="empty-state" style="border:none; padding:24px;">No models match current search or filter.</div></td></tr>`
+    : filtered.map(ent => {
+      const isExp = (ent.entryKey === expandedCatalogKey);
+      const typePretty = [...ent.types].map(tp => typeLabelMap[tp] || tp).join(", ");
+      const inDisp = formatTokens(ent.maxInputTokens);
+      const outDisp = formatTokens(ent.maxOutputTokens);
+      const countTxt = ent.activeProviders === ent.totalProviders
+        ? `${ent.totalProviders}`
+        : `${ent.activeProviders}/${ent.totalProviders}`;
+      const aggScoreTxt = ent.aggSamples > 0
+        ? (ent.aggAvgMs > 0 ? `${Math.round(ent.aggRelPct)}% · ${ent.aggAvgMs}ms` : `${Math.round(ent.aggRelPct)}%`)
+        : "—";
+      const aggScoreTitle = ent.aggSamples > 0
+        ? `Across ${ent.aggSamples} recorded calls (${ent.aggRelPct}% delivery guarantee${ent.aggAvgMs > 0 ? ", " + ent.aggAvgMs + "ms avg" : ""})`
+        : "No calls recorded yet";
+
+      const tierDetails = ent.tiers.map(({ tier: t, rank }) => {
+        const grp = getKeyGroup(t.key_id);
+        const kNum = grp ? getKeyNumberInGroup(t.key_id, grp) : 0;
+        const provLabel = grp ? (kNum > 0 ? `${grp} · Key ${kNum}` : grp) : getKeyLabel(t);
+        const keyOff = !isKeyEnabled(t.key_id);
+        const tierOff = (t.enabled === false);
+        const active = !keyOff && !tierOff;
+        const resolved = resolveTierMetricStatus(t, stMap);
+        const winScore = (resolved.st && resolved.st.total_samples > 0) ? formatRouteScoreText(resolved.st, "", resolved.shared) : "";
+        const statusTxt = keyOff ? "KEY OFF" : (tierOff ? "DISABLED" : (winScore || (t.last_test_state === "ok" ? `✓ ${t.last_test_ms || 0}ms` : (t.last_test_state === "fail" ? `✕ HTTP ${t.last_test_status || 0}` : "READY"))));
+        return `
+          <div class="cat-tier-item ${active ? "" : "off"}">
+            <div style="min-width:0;">
+              <span class="mono" style="color:var(--text);">${esc(t.model)}</span>
+              <span style="color:var(--muted); margin-left:6px;">${esc(provLabel)}</span>
+            </div>
+            <div class="mono" style="color:${active ? "var(--text-2)" : "var(--muted)"}; white-space:nowrap;">
+              #${String(rank).padStart(2, "0")} · ${esc(statusTxt)}
+            </div>
+          </div>`;
+      }).join("");
+
+      return `
+        <tr class="catalog-row ${ent.allDisabled ? "disabled" : ""} ${isExp ? "expanded" : ""}"
+            data-cat-key="${esc(ent.entryKey)}"
+            onclick="toggleCatalogRow('${esc(ent.entryKey).replace(/'/g, "\\'")}')">
+          <td style="font-weight:600; color:var(--text);">${esc(ent.canonicalName)}</td>
+          <td><span class="mono" style="font-size:11px; color:var(--text-2);">${esc(typePretty)}</span></td>
+          <td class="mono" title="${ent.maxInputTokens > 0 ? ent.maxInputTokens.toLocaleString() + ' tokens' : ''}">${inDisp}</td>
+          <td class="mono" title="${ent.maxOutputTokens > 0 ? ent.maxOutputTokens.toLocaleString() + ' tokens' : ''}">${outDisp}</td>
+          <td class="mono" style="font-size:11px; color:var(--text-2);" title="${esc(aggScoreTitle)}">${esc(aggScoreTxt)}</td>
+          <td>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span class="prov-count" title="${ent.activeProviders} active / ${ent.totalProviders} total">${countTxt}</span>
+              <button type="button" class="icon-btn" onclick="event.stopPropagation(); openClubModal('${esc(ent.entryKey).replace(/'/g, "\\'")}')" title="Club models" aria-label="Club models">${clubIconSvg}</button>
+            </div>
+          </td>
+        </tr>
+        <tr class="catalog-detail-row ${isExp ? "" : "hidden-border"}">
+          <td colspan="6">
+            <div class="cat-expand-acc ${isExp ? "open" : ""}" data-cat-key="${esc(ent.entryKey)}">
+              <div class="cat-expand-inner">
+                <div class="cat-expand-body">
+                  <div class="cat-spec-list">
+                    <div class="cat-spec-row"><span>Type</span><span class="mono">${esc(typePretty)}</span></div>
+                    <div class="cat-spec-row"><span>Suitability</span><span class="mono">${esc([...ent.suitabilities].join(", "))}</span></div>
+                    <div class="cat-spec-row"><span>Input Limit</span><span class="mono">${ent.maxInputTokens > 0 ? ent.maxInputTokens.toLocaleString() : "—"}</span></div>
+                    <div class="cat-spec-row"><span>Output Limit</span><span class="mono">${ent.maxOutputTokens > 0 ? ent.maxOutputTokens.toLocaleString() : "—"}</span></div>
+                    <div class="cat-spec-row"><span>Inputs</span><span class="mono">${esc([...ent.inModalities].join(", "))}</span></div>
+                    <div class="cat-spec-row"><span>Outputs</span><span class="mono">${esc([...ent.outModalities].join(", "))}</span></div>
+                    <div class="cat-spec-row"><span>Thinking</span><span class="mono">${ent.hasThinking ? "Enabled" : "Off / Default"}</span></div>
+                    <div class="cat-spec-row" style="border-bottom:none;"><span>Aliases</span><span class="mono">${ent.members.length}</span></div>
+                  </div>
+                  <div class="cat-tier-list">${tierDetails}</div>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>`;
+    }).join("");
+
+  wrap.innerHTML = `
+    <table class="catalog-table">
+      <thead>
+        <tr>
+          <th class="th-sort ${catalogSort.col === "name" ? "sorted" : ""}" onclick="cycleCatalogSort('name')">Name${sortInd("name")}</th>
+          <th class="th-type-wrap">
+            <button type="button" class="th-filter-btn ${catalogTypeFilter.size > 0 ? "filtered" : ""}" onclick="toggleTypeFilterMenu(event)">
+              <span>Type${catalogTypeFilter.size > 0 ? ` (${catalogTypeFilter.size})` : ""}</span>
+              <span style="font-size:9px;">▾</span>
+            </button>
+            <div id="typeFilterMenu" class="th-filter-menu ${catalogTypeMenuOpen ? "open" : ""}" onclick="event.stopPropagation()">
+              ${typeChecksHtml}
+              ${catalogTypeFilter.size > 0 ? `<div style="border-top:1px solid var(--border); margin-top:5px; padding-top:5px;"><button type="button" class="sm ghost" style="width:100%; padding:3px 6px;" onclick="clearCatalogTypeFilter(event)">Clear Filter</button></div>` : ""}
+            </div>
+          </th>
+          <th class="th-sort ${catalogSort.col === "input" ? "sorted" : ""}" onclick="cycleCatalogSort('input')">Input${sortInd("input")}</th>
+          <th class="th-sort ${catalogSort.col === "output" ? "sorted" : ""}" onclick="cycleCatalogSort('output')">Output${sortInd("output")}</th>
+          <th class="th-sort ${catalogSort.col === "score" ? "sorted" : ""}" onclick="cycleCatalogSort('score')" title="Sort by 50-request delivery guarantee &amp; latency">Reliability / Latency${sortInd("score")}</th>
+          <th class="th-sort ${catalogSort.col === "platforms" ? "sorted" : ""}" onclick="cycleCatalogSort('platforms')">Platforms${sortInd("platforms")}</th>
+        </tr>
+      </thead>
+      <tbody>${bodyHtml}</tbody>
+    </table>`;
+}
+
+function normalizeModelCore(str) {
+  let s = String(str || "").toLowerCase().trim();
+  if (s.includes("/")) s = s.split("/").pop();
+  s = s.replace(/\([^)]*\)/g, " ");
+  s = s.replace(/:(free|exacto|beta|extended|thinking)\b/g, " ");
+  s = s.replace(/[^a-z0-9]+/g, " ").trim();
+  return s;
+}
+
+function modelTokenSet(str) {
+  const spaced = String(str || "")
+    .toLowerCase()
+    .replace(/([a-z])(\d)/g, "$1 $2")
+    .replace(/(\d)([a-z])/g, "$1 $2")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const stop = new Set(["ai", "models", "model", "free", "preview", "instruct", "it", "chat", "latest"]);
+  return new Set(spaced.split(/\s+/).filter(w => w && !stop.has(w)));
+}
+
+function stringBigrams(str) {
+  const s = " " + str + " ";
+  const res = [];
+  for (let i = 0; i < s.length - 1; i++) res.push(s.slice(i, i + 2));
+  return res;
+}
+
+function diceSimilarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const bgA = stringBigrams(a);
+  const bgB = stringBigrams(b);
+  const counts = {};
+  bgA.forEach(g => { counts[g] = (counts[g] || 0) + 1; });
+  let hits = 0;
+  bgB.forEach(g => {
+    if (counts[g] > 0) { hits++; counts[g]--; }
+  });
+  return (2 * hits) / (bgA.length + bgB.length);
+}
+
+function computeEntrySimilarity(target, cand) {
+  const targetStrs = [target.canonicalName, ...target.members];
+  const candStrs = [cand.canonicalName, ...cand.members];
+
+  let bestScore = 0;
+  targetStrs.forEach(ts => {
+    const coreT = normalizeModelCore(ts);
+    const tokT = modelTokenSet(ts);
+    candStrs.forEach(cs => {
+      const coreC = normalizeModelCore(cs);
+      const tokC = modelTokenSet(cs);
+
+      const dice = diceSimilarity(coreT, coreC);
+      let inter = 0;
+      tokT.forEach(t => { if (tokC.has(t)) inter++; });
+      const union = new Set([...tokT, ...tokC]).size || 1;
+      const jaccard = inter / union;
+
+      let bonus = 0;
+      if (coreT && coreC && (coreT.includes(coreC) || coreC.includes(coreT))) bonus += 0.22;
+      const firstT = [...tokT][0] || "";
+      const firstC = [...tokC][0] || "";
+      if (firstT && firstT === firstC) bonus += 0.14;
+
+      const sameType = [...target.types].some(tp => cand.types.has(tp));
+      if (sameType) bonus += 0.04;
+
+      const s = Math.min(1, dice * 0.45 + jaccard * 0.45 + bonus);
+      if (s > bestScore) bestScore = s;
+    });
+  });
+
+  return bestScore;
+}
+
+function openClubModal(entryKey) {
+  clubTargetKey = entryKey;
+  clubSelectedCands = new Set();
+  const sEl = document.getElementById("clubCandSearch");
+  if (sEl) sEl.value = "";
+  const entries = buildModelCatalog();
+  const target = entries.find(e => e.entryKey === clubTargetKey);
+  if (!target) return;
+  document.getElementById("clubCanonicalInput").value = target.canonicalName;
+  renderClubModalBody();
+  document.getElementById("clubModalBackdrop").classList.add("open");
+}
+
+function closeClubModal() {
+  document.getElementById("clubModalBackdrop").classList.remove("open");
+  clubTargetKey = "";
+  clubSelectedCands = new Set();
+}
+
+function findOrEnsureTargetClub(target) {
+  if (!cfg.model_clubs) cfg.model_clubs = [];
+  if (target.isClub) {
+    return cfg.model_clubs.find(c => c.id === target.clubId) || null;
+  }
+  const cName = (document.getElementById("clubCanonicalInput")?.value || "").trim() || target.canonicalName || target.members[0];
+  const club = {
+    id: "club-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 4),
+    canonical_name: cName,
+    members: [...target.members]
+  };
+  cfg.model_clubs.push(club);
+  clubTargetKey = "club:" + club.id;
+  return club;
+}
+
+function renderClubModalBody() {
+  const entries = buildModelCatalog();
+  let target = entries.find(e => e.entryKey === clubTargetKey);
+  if (!target) {
+    closeClubModal();
+    return;
+  }
+
+  document.getElementById("clubModalTitle").textContent = `Club Models into "${target.canonicalName}"`;
+  document.getElementById("clubModalSub").textContent =
+    `${target.members.length} model alias(es) · Currently ${target.activeProviders}/${target.totalProviders} active provider(s)`;
+
+  const membersWrap = document.getElementById("clubMembersWrap");
+  if (target.isClub || target.members.length > 1) {
+    const memberRows = target.members.map(m => {
+      const mLower = m.toLowerCase();
+      const matchingTiers = (cfg.tiers || []).filter(t => (t.model || "").trim().toLowerCase() === mLower);
+      const provNames = [...new Set(matchingTiers.map(t => {
+        const g = getKeyGroup(t.key_id);
+        const kn = g ? getKeyNumberInGroup(t.key_id, g) : 0;
+        return g ? (kn > 0 ? `${g} · Key ${kn}` : g) : getKeyLabel(t);
+      }))].join(", ");
+      return `
+        <div class="club-cand-row" style="grid-template-columns: 1fr auto;">
+          <div style="min-width:0;">
+            <div class="mono" style="font-size:12px; color:var(--text);">${esc(m)}</div>
+            <div style="font-size:11px; color:var(--muted);">${esc(provNames)}</div>
+          </div>
+          <button type="button" class="sm ghost" onclick="unclubMember('${esc(m).replace(/'/g, "\\'")}')">Unclub</button>
+        </div>`;
+    }).join("");
+    membersWrap.innerHTML = `
+      <div>
+        <label>Currently Clubbed Aliases (${target.members.length})</label>
+        <div class="list" style="gap:6px;">${memberRows}</div>
+      </div>`;
+  } else {
+    membersWrap.innerHTML = `
+      <div class="mono" style="font-size:11px; color:var(--muted);">
+        Base model ID: <span style="color:var(--text);">${esc(target.members[0])}</span>
+      </div>`;
+  }
+
+  const candFilter = (document.getElementById("clubCandSearch")?.value || "").trim().toLowerCase();
+  const unclubbed = entries
+    .filter(e => !e.isClub && e.entryKey !== target.entryKey)
+    .map(c => ({ cand: c, score: computeEntrySimilarity(target, c) }))
+    .filter(x => {
+      if (!candFilter) return true;
+      const c = x.cand;
+      return c.canonicalName.toLowerCase().includes(candFilter)
+        || c.members.some(m => m.toLowerCase().includes(candFilter))
+        || c.providers.some(p => p.label.toLowerCase().includes(candFilter));
+    })
+    .sort((a, b) => b.score - a.score || a.cand.canonicalName.localeCompare(b.cand.canonicalName));
+
+  const listEl = document.getElementById("clubCandidatesList");
+  if (unclubbed.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">No other unclubbed models available.</div>`;
+  } else {
+    listEl.innerHTML = unclubbed.map(({ cand, score }) => {
+      const rawM = cand.members[0];
+      const pct = Math.round(score * 100);
+      const checked = clubSelectedCands.has(rawM) ? "checked" : "";
+      const provTags = cand.providers.map(p =>
+        `<span style="color:${p.active ? "var(--text-2)" : "#525252"};">${esc(p.label)}${p.active ? "" : " OFF"}</span>`
+      ).join(", ");
+      const dispExtra = (cand.canonicalName.toLowerCase() !== rawM.toLowerCase()) ? ` · ${esc(cand.canonicalName)}` : "";
+      return `
+        <div class="club-cand-row">
+          <input type="checkbox" ${checked} onchange="toggleClubCand('${esc(rawM).replace(/'/g, "\\'")}', this.checked)" />
+          <div style="min-width:0;">
+            <div style="font-size:12px; color:var(--text);">
+              <span class="mono">${esc(rawM)}</span>${dispExtra}
+            </div>
+            <div style="font-size:11px; color:var(--muted);">(${provTags}) · ${cand.activeProviders}/${cand.totalProviders} provider(s)</div>
+          </div>
+          <span class="mono" style="font-size:10.5px; color:var(--muted);">${pct}% match</span>
+          <button type="button" class="sm" onclick="clubSingleCandidate('${esc(rawM).replace(/'/g, "\\'")}')">+ Club</button>
+        </div>`;
+    }).join("");
+  }
+
+  updateClubSelectionFooter();
+}
+
+function toggleClubCand(rawModel, checked) {
+  if (checked) clubSelectedCands.add(rawModel);
+  else clubSelectedCands.delete(rawModel);
+  updateClubSelectionFooter();
+}
+
+function updateClubSelectionFooter() {
+  const n = clubSelectedCands.size;
+  const meta = document.getElementById("clubSelectedMeta");
+  const btn = document.getElementById("btnClubSelected");
+  if (meta) meta.textContent = n > 0 ? `${n} model(s) selected to club.` : "Check models or click + Club on any row.";
+  if (btn) btn.disabled = (n === 0);
+}
+
+async function clubSingleCandidate(rawModel) {
+  clubSelectedCands.clear();
+  clubSelectedCands.add(rawModel);
+  await clubSelectedCandidates();
+}
+
+async function clubSelectedCandidates() {
+  if (clubSelectedCands.size === 0) return;
+  const entries = buildModelCatalog();
+  const target = entries.find(e => e.entryKey === clubTargetKey);
+  if (!target) return;
+
+  const club = findOrEnsureTargetClub(target);
+  if (!club) return;
+
+  const existingLower = new Set((club.members || []).map(m => m.toLowerCase()));
+  let added = 0;
+  clubSelectedCands.forEach(m => {
+    const ml = m.toLowerCase();
+    if (!existingLower.has(ml)) {
+      existingLower.add(ml);
+      club.members.push(m);
+      added++;
+    }
+  });
+
+  clubSelectedCands.clear();
+  await saveConfig(true);
+  renderClubModalBody();
+  toast(`Clubbed ${added} model(s) into ${club.canonical_name}.`);
+}
+
+async function unclubMember(rawModel) {
+  const entries = buildModelCatalog();
+  const target = entries.find(e => e.entryKey === clubTargetKey);
+  if (!target || !target.isClub) return;
+
+  const clubIdx = (cfg.model_clubs || []).findIndex(c => c.id === target.clubId);
+  if (clubIdx < 0) return;
+  const club = cfg.model_clubs[clubIdx];
+  const rmLower = rawModel.toLowerCase();
+  club.members = (club.members || []).filter(m => m.toLowerCase() !== rmLower);
+
+  if (club.members.length <= 1) {
+    const remaining = club.members[0] || "";
+    cfg.model_clubs.splice(clubIdx, 1);
+    clubTargetKey = remaining ? ("raw:" + remaining.toLowerCase()) : "";
+  }
+
+  await saveConfig(true);
+  if (clubTargetKey) {
+    const nextEnt = buildModelCatalog().find(e => e.entryKey === clubTargetKey);
+    if (nextEnt) document.getElementById("clubCanonicalInput").value = nextEnt.canonicalName;
+    renderClubModalBody();
+  } else {
+    closeClubModal();
+  }
+  toast(`Unclubbed ${rawModel}.`);
+}
+
+async function saveClubCanonicalName() {
+  const newName = (document.getElementById("clubCanonicalInput")?.value || "").trim();
+  if (!newName) { toast("Enter a canonical name."); return; }
+  const entries = buildModelCatalog();
+  const target = entries.find(e => e.entryKey === clubTargetKey);
+  if (!target) return;
+
+  const club = findOrEnsureTargetClub(target);
+  if (!club) return;
+  club.canonical_name = newName;
+  await saveConfig(true);
+  renderClubModalBody();
+  toast(`Renamed to "${newName}".`);
+}
+
+/* ==================== PAGE 3: DEEP SEARCH ==================== */
+
+function renderSearchKeys() {
+  const list = document.getElementById("searchKeysList");
+  const empty = document.getElementById("searchKeysEmpty");
+  const sks = cfg.search_keys || [];
+  if (sks.length === 0) {
+    list.innerHTML = "";
+    empty.style.display = "block";
+    return;
+  }
+  empty.style.display = "none";
+
+  list.innerHTML = sks.map((s, idx) => {
+    const mask = s.api_key ? ("••••" + s.api_key.slice(-4)) : "empty";
+    return `
+      <div class="item-row ${s.enabled === false ? "disabled" : ""}">
+        <div class="rank-box">${String(idx + 1).padStart(2, "0")}</div>
+        <div style="min-width:0;">
+          <div class="item-title">
+            <span>${esc(s.label || s.provider)}</span>
+            <span class="state-text">${esc(s.provider.toUpperCase())}</span>
+          </div>
+          <div class="item-sub">
+            ${s.description ? `<span>${esc(s.description)} · </span>` : ""}
+            <span class="mono">${mask}</span>
+          </div>
+        </div>
+        <div class="item-actions">
+          <button class="sm" onclick="moveSearchKey(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
+          <button class="sm" onclick="moveSearchKey(${idx}, 1)" ${idx === sks.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="sm" onclick="testSearchById('${esc(s.id)}')">Test</button>
+          <button class="sm" onclick="editSearchKey('${esc(s.id)}')">Edit</button>
+          <button class="sm" onclick="toggleSearchKey('${esc(s.id)}')">${s.enabled === false ? "Enable" : "Disable"}</button>
+          <button class="sm ghost" onclick="deleteSearchKey('${esc(s.id)}')">Remove</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function resetSearchForm() {
+  editingSearchId = "";
+  document.getElementById("searchFormTitle").textContent = "Add Search / Scrape Key";
+  document.getElementById("btnSaveSearch").textContent = "Add Search Key";
+  document.getElementById("btnCancelSearchEdit").style.display = "none";
+  document.getElementById("sLabel").value = "";
+  document.getElementById("sDesc").value = "";
+  document.getElementById("sApiKey").value = "";
+  document.getElementById("searchTestBox").style.display = "none";
+}
+
+function editSearchKey(id) {
+  const s = (cfg.search_keys || []).find(x => x.id === id);
+  if (!s) return;
+  editingSearchId = s.id;
+  document.getElementById("searchFormTitle").textContent = `Edit Search Key: ${s.label}`;
+  document.getElementById("btnSaveSearch").textContent = "Update Search Key";
+  document.getElementById("btnCancelSearchEdit").style.display = "inline-block";
+  document.getElementById("sProvider").value = s.provider;
+  document.getElementById("sLabel").value = s.label;
+  document.getElementById("sDesc").value = s.description || "";
+  document.getElementById("sApiKey").value = s.api_key || "";
+}
+
+async function saveSearchKey() {
+  const prov = document.getElementById("sProvider").value;
+  const key = document.getElementById("sApiKey").value.trim();
+  const label = document.getElementById("sLabel").value.trim() || `${prov} key`;
+  if (!key) { toast("API Key is required."); return; }
+
+  const entry = {
+    id: editingSearchId || ("skey-" + Date.now().toString(36)),
+    provider: prov,
+    label,
+    description: document.getElementById("sDesc").value.trim(),
+    api_key: key,
+    enabled: true
+  };
+  if (editingSearchId) {
+    const idx = cfg.search_keys.findIndex(x => x.id === editingSearchId);
+    if (idx >= 0) {
+      entry.enabled = cfg.search_keys[idx].enabled;
+      cfg.search_keys[idx] = entry;
+    }
+  } else {
+    cfg.search_keys.push(entry);
+  }
+  await saveConfig(true);
+  resetSearchForm();
+  renderSearchKeys();
+  toast("Search key saved.");
+}
+
+function moveSearchKey(idx, delta) {
+  const n = idx + delta;
+  if (n < 0 || n >= cfg.search_keys.length) return;
+  const tmp = cfg.search_keys[idx];
+  cfg.search_keys[idx] = cfg.search_keys[n];
+  cfg.search_keys[n] = tmp;
+  renderSearchKeys();
+  saveConfig(true);
+}
+
+function toggleSearchKey(id) {
+  const s = cfg.search_keys.find(x => x.id === id);
+  if (!s) return;
+  s.enabled = (s.enabled === false);
+  renderSearchKeys();
+  saveConfig(true);
+}
+
+function deleteSearchKey(id) {
+  cfg.search_keys = cfg.search_keys.filter(x => x.id !== id);
+  renderSearchKeys();
+  saveConfig(true);
+}
+
+async function testSearchDraft() {
+  const entry = {
+    provider: document.getElementById("sProvider").value,
+    label: document.getElementById("sLabel").value.trim() || "draft",
+    api_key: document.getElementById("sApiKey").value.trim()
+  };
+  if (!entry.api_key) { toast("Enter an API key to test."); return; }
+  const box = document.getElementById("searchTestBox");
+  box.style.display = "block";
+  box.textContent = `Testing ${entry.provider}...`;
+  const res = await fetch("/api/test-search-key", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(entry)
+  }).then(r => r.json());
+  box.textContent = res.ok
+    ? `[OK HTTP ${res.status}] ${res.latency_ms}ms — ${res.detail}`
+    : `[FAILED HTTP ${res.status}] (${res.latency_ms}ms) ${res.error}`;
+}
+
+async function testSearchById(id) {
+  const s = cfg.search_keys.find(x => x.id === id);
+  if (!s) return;
+  toast(`Testing ${s.label}...`);
+  const res = await fetch("/api/test-search-key", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(s)
+  }).then(r => r.json());
+  toast(res.ok ? `OK (${res.latency_ms}ms)` : `Failed HTTP ${res.status}`);
+}
+
+/* ==================== PAGE 4: ROUTING ==================== */
+
+const BUILTIN_ROUTING_SLUGS = new Set(["chat", "coding", "embeddings", "rerank", "tts", "transcription", "video"]);
+
+function updateRoutingAlgoDesc() {
+  const sel = document.getElementById("routingAlgoSelect");
+  const box = document.getElementById("routingAlgoDesc");
+  if (!sel || !box) return;
+  box.textContent = ROUTING_ALGO_DESCS[sel.value] || ROUTING_ALGO_DESCS.best_response_first;
+}
+
+function onRoutingAlgoChange() {
+  const sel = document.getElementById("routingAlgoSelect");
+  if (!sel) return;
+  cfg.routing_algo = sel.value || "best_response_first";
+  updateRoutingAlgoDesc();
+  saveConfig(true);
+}
+
+function onRouterEngineChange() {
+  updateRouterEngineUi();
+  onEngineOptionChange();
+}
+
+function onEngineOptionChange() {
+  const re = document.getElementById("routerEngineSelect");
+  const cm = document.getElementById("compressionModeSelect");
+  const fu = document.getElementById("freeLlmApiUrl");
+  const fk = document.getElementById("freeLlmApiKey");
+  const ff = document.getElementById("freeLlmApiFallback");
+  const sh = document.getElementById("selfHealingChk");
+  const sc = document.getElementById("streamContChk");
+  const lg = document.getElementById("loopGuardChk");
+  const ac = document.getElementById("autoComplexityChk");
+  if (re) cfg.router_engine = re.value || "builtin";
+  if (cm) cfg.compression_mode = cm.value || "rtk";
+  if (fu) cfg.freellmapi_url = (fu.value || "").trim() || "http://127.0.0.1:3001";
+  if (fk) cfg.freellmapi_api_key = (fk.value || "").trim();
+  if (ff) cfg.freellmapi_fallback_to_builtin = !!ff.checked;
+  if (sh) cfg.self_healing_enabled = !!sh.checked;
+  if (sc) cfg.stream_continuation_enabled = !!sc.checked;
+  if (lg) cfg.loop_guard_enabled = !!lg.checked;
+  if (ac) cfg.auto_complexity_enabled = !!ac.checked;
+  saveConfig(true);
+}
+
+async function testFreeLlmApiConnection() {
+  const btn = document.getElementById("testFreeLlmApiBtn");
+  const out = document.getElementById("freeLlmApiTestStatus");
+  const url = (document.getElementById("freeLlmApiUrl")?.value || cfg.freellmapi_url || "http://127.0.0.1:3001").trim();
+  const key = (document.getElementById("freeLlmApiKey")?.value || cfg.freellmapi_api_key || "").trim();
+  if (btn) btn.disabled = true;
+  if (out) out.textContent = "Probing FreeLLMAPI server...";
+  try {
+    const res = await fetch("/api/test-freellmapi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, api_key: key })
+    }).then(r => r.json());
+    if (res.ok) {
+      out.textContent = `Connected (${res.status}) in ${res.latency_ms}ms · endpoint: ${res.endpoint || "/v1/models"}${res.models_count ? ` · ${res.models_count} models` : ""}`;
+      toast("FreeLLMAPI bridge connected.");
+    } else {
+      out.textContent = `Failed (${res.status || 0}): ${res.error || "Unreachable"}`;
+      toast("FreeLLMAPI bridge unreachable.");
+    }
+  } catch (err) {
+    if (out) out.textContent = "Probe error: " + (err && err.message ? err.message : "Failed");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function unretireTier(tierId) {
+  await fetch("/api/unretire-tier", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tier_id: tierId })
+  });
+  toast("Model restored to active pool.");
+  pollStatus();
+}
+
+async function resetLearnedCaps() {
+  await fetch("/api/reset-learned-caps", { method: "POST" });
+  toast("Cleared learned self-healing caps.");
+  pollStatus();
+}
+
+function selectRoutingList(slug) {
+  selectedRoutingSlug = slug;
+  renderRoutingPage();
+}
+
+function renderRoutingPage() {
+  const nav = document.getElementById("routingListsNav");
+  const rowsEl = document.getElementById("routingTierRows");
+  if (!nav || !rowsEl) return;
+
+  const sel = document.getElementById("routingAlgoSelect");
+  if (sel && sel.value !== (cfg.routing_algo || "best_response_first")) {
+    sel.value = cfg.routing_algo || "best_response_first";
+  }
+  updateRoutingAlgoDesc();
+
+  const lists = cfg.routing_lists || [];
+  if (lists.length === 0) {
+    nav.innerHTML = `<div class="muted-note">No routing lists available yet.</div>`;
+    rowsEl.innerHTML = `<div class="muted-note">Add models on Keys &amp; Models first.</div>`;
+    return;
+  }
+
+  let activeList = lists.find(l => l.slug === selectedRoutingSlug);
+  if (!activeList) {
+    activeList = lists[0];
+    selectedRoutingSlug = activeList.slug;
+  }
+
+  const tierById = {};
+  (cfg.tiers || []).forEach(t => { tierById[t.id] = t; });
+  const stMap = {};
+  if (statusData && statusData.tiers) statusData.tiers.forEach(s => { stMap[s.id] = s; });
+
+  nav.innerHTML = lists.map(l => {
+    const validCount = (l.tier_ids || []).filter(id => !!tierById[id]).length;
+    const isSel = l.slug === activeList.slug;
+    const kindTag = l.is_builtin ? "BUILTIN" : "CUSTOM";
+    return `<div class="rt-list-card ${isSel ? "selected" : ""}" onclick="selectRoutingList('${esc(l.slug)}')">
+      <div class="row" style="justify-content:space-between; gap:8px;">
+        <div style="font-weight:600; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(l.name || l.slug)}</div>
+        <span class="pill" style="flex-shrink:0;">${kindTag}</span>
+      </div>
+      <div class="mono" style="color:var(--muted); margin-top:4px; font-size:11px;">/route/${esc(l.slug)} · ${validCount} model(s)</div>
+    </div>`;
+  }).join("");
+
+  const mcpTool = "route_" + String(activeList.slug || "").replace(/-/g, "_");
+  document.getElementById("rtSelectedTitle").textContent = activeList.name || activeList.slug;
+  document.getElementById("rtSelectedMeta").textContent = `POST /route/${activeList.slug} · OpenAI model: route/${activeList.slug} · MCP: ${mcpTool}`;
+  document.getElementById("rtListDesc").textContent = activeList.description || (activeList.is_builtin
+    ? "Automatically populated from matching model suitabilities. Drag rows to rank priority (#01 = top capability)."
+    : "Custom routing list. Requests to /route/" + activeList.slug + " route strictly within these models.");
+
+  const customActions = document.getElementById("rtCustomActions");
+  if (customActions) customActions.style.display = activeList.is_builtin ? "none" : "flex";
+
+  if (rtDragTierId) return;
+
+  const validIds = (activeList.tier_ids || []).filter(id => !!tierById[id]);
+  if (validIds.length === 0) {
+    rowsEl.innerHTML = `<div class="muted-note">No models currently assigned to this endpoint. ${activeList.is_builtin ? "Assign matching suitability tags on Keys &amp; Models." : "Click Edit List to add models."}</div>`;
+    return;
+  }
+
+  rowsEl.innerHTML = validIds.map((tid, idx) => {
+    const t = tierById[tid];
+    const st = stMap[tid];
+    const effEnabled = isTierEffectiveEnabled(t);
+    const isRetired = !!(st && st.retired);
+    const brOpen = !!(st && st.breaker_state === "OPEN" && st.breaker_remaining_sec > 0);
+    const inCd = st && st.in_cooldown;
+    const g = getKeyGroup(t.key_id);
+    const kn = g ? getKeyNumberInGroup(t.key_id, g) : 0;
+    const keyInfo = g ? `[${g} · Key ${kn}] ${getKeyLabel(t)}` : getKeyLabel(t);
+
+    let badge = `<span class="pill">READY</span>`;
+    if (!effEnabled) badge = `<span class="pill" style="opacity:0.55;">DISABLED</span>`;
+    else if (isRetired) badge = `<span class="pill" title="${esc(st.retired_reason || "")}">RETIRED</span>`;
+    else if (brOpen) badge = `<span class="pill">BREAKER ${st.breaker_remaining_sec}s</span>`;
+    else if (inCd) badge = `<span class="pill">CD ${st.cooldown_remaining_sec}s</span>`;
+    const capHint = (st && st.learned_max_tokens > 0) ? ` · cap:${st.learned_max_tokens}` : "";
+
+    const resolved = resolveTierMetricStatus(t, stMap);
+    const latText = formatRouteScoreText(resolved.st, "unmeasured", resolved.shared);
+
+    const inList = (t.input_modalities && t.input_modalities.length ? t.input_modalities : ["text"]).join(",");
+    const outList = (t.output_modalities && t.output_modalities.length ? t.output_modalities : ["text"]).join(",");
+    const thinkTag = t.thinking_enabled ? " · thinking" : "";
+
+    return `<div class="item-row" style="grid-template-columns: auto 1fr auto auto; gap:12px; align-items:center; ${(effEnabled && !isRetired) ? "" : "opacity:0.55;"}" draggable="true"
+      ondragstart="rtDragStart(event, '${esc(tid)}')"
+      ondragover="rtDragOver(event)"
+      ondragleave="rtDragLeave(event)"
+      ondrop="rtDrop(event, '${esc(activeList.slug)}', '${esc(tid)}')"
+      ondragend="rtDragEnd(event)">
+      <div class="rank-badge">#${String(idx + 1).padStart(2, "0")}</div>
+      <div style="flex:1; min-width:0;">
+        <div class="row" style="gap:8px; flex-wrap:wrap;">
+          <span style="font-weight:600; font-size:13px;">${esc(t.name || t.model)}</span>
+          ${badge}
+          ${isRetired ? `<button type="button" class="sm" onclick="unretireTier('${esc(tid)}')">Restore</button>` : ""}
+        </div>
+        <div class="mono" style="color:var(--muted); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          ${esc(t.model)} · ${esc(keyInfo)} · in:[${esc(inList)}] out:[${esc(outList)}]${thinkTag}${capHint}
+        </div>
+      </div>
+      <div class="mono" style="font-size:11.5px; color:var(--text-2); text-align:right; white-space:nowrap;" title="Last 50 calls delivery guarantee &amp; latency">
+        ${esc(latText)}
+      </div>
+      <div class="row" style="gap:4px; flex-shrink:0;">
+        <button type="button" class="sm" title="Move Up" ${idx === 0 ? "disabled" : ""} onclick="moveRoutingTier('${esc(activeList.slug)}', ${idx}, -1)">↑</button>
+        <button type="button" class="sm" title="Move Down" ${idx === validIds.length - 1 ? "disabled" : ""} onclick="moveRoutingTier('${esc(activeList.slug)}', ${idx}, 1)">↓</button>
+        ${!activeList.is_builtin ? `<button type="button" class="sm ghost" title="Remove from list" onclick="removeTierFromCustomList('${esc(activeList.slug)}', '${esc(tid)}')">×</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function reorderRoutingList(slug, fromIdx, toIdx) {
+  const lst = (cfg.routing_lists || []).find(l => l.slug === slug);
+  if (!lst || !Array.isArray(lst.tier_ids)) return;
+  const tierById = {};
+  (cfg.tiers || []).forEach(t => { tierById[t.id] = t; });
+  lst.tier_ids = lst.tier_ids.filter(id => !!tierById[id]);
+  if (fromIdx < 0 || fromIdx >= lst.tier_ids.length || toIdx < 0 || toIdx >= lst.tier_ids.length || fromIdx === toIdx) return;
+  const [moved] = lst.tier_ids.splice(fromIdx, 1);
+  lst.tier_ids.splice(toIdx, 0, moved);
+  renderRoutingPage();
+  saveConfig(true);
+}
+
+function moveRoutingTier(slug, idx, delta) {
+  reorderRoutingList(slug, idx, idx + delta);
+}
+
+function removeTierFromCustomList(slug, tid) {
+  const lst = (cfg.routing_lists || []).find(l => l.slug === slug && !l.is_builtin);
+  if (!lst) return;
+  lst.tier_ids = (lst.tier_ids || []).filter(id => id !== tid);
+  renderRoutingPage();
+  saveConfig(true);
+}
+
+function rtDragStart(e, tid) {
+  rtDragTierId = tid;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", tid);
+  e.currentTarget.classList.add("dragging");
+}
+
+function rtDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  const row = e.currentTarget;
+  const rect = row.getBoundingClientRect();
+  const below = (e.clientY - rect.top) > (rect.height / 2);
+  row.classList.toggle("drop-below", below);
+  row.classList.toggle("drop-above", !below);
+}
+
+function rtDragLeave(e) {
+  e.currentTarget.classList.remove("drop-above", "drop-below");
+}
+
+function rtDrop(e, slug, targetTid) {
+  e.preventDefault();
+  const row = e.currentTarget;
+  const insertBelow = row.classList.contains("drop-below");
+  row.classList.remove("drop-above", "drop-below");
+
+  const lst = (cfg.routing_lists || []).find(l => l.slug === slug);
+  if (!lst || !rtDragTierId || rtDragTierId === targetTid) {
+    rtDragTierId = "";
+    return;
+  }
+  const tierById = {};
+  (cfg.tiers || []).forEach(t => { tierById[t.id] = t; });
+  lst.tier_ids = (lst.tier_ids || []).filter(id => !!tierById[id]);
+
+  const fromIdx = lst.tier_ids.indexOf(rtDragTierId);
+  const toIdx = lst.tier_ids.indexOf(targetTid);
+  rtDragTierId = "";
+  if (fromIdx < 0 || toIdx < 0) return;
+
+  let insertAt = insertBelow ? (toIdx + 1) : toIdx;
+  if (fromIdx < insertAt) insertAt -= 1;
+  if (fromIdx === insertAt) { renderRoutingPage(); return; }
+
+  const [moved] = lst.tier_ids.splice(fromIdx, 1);
+  lst.tier_ids.splice(insertAt, 0, moved);
+  renderRoutingPage();
+  saveConfig(true);
+}
+
+function rtDragEnd(e) {
+  rtDragTierId = "";
+  document.querySelectorAll("#routingTierRows .item-row").forEach(el => {
+    el.classList.remove("dragging", "drop-above", "drop-below");
+  });
+}
+
+function sanitizeSlug(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function updateCustomSlugPreview() {
+  const s = sanitizeSlug(document.getElementById("clSlug").value) || "custom";
+  const prev = document.getElementById("clUrlPreview");
+  if (prev) prev.textContent = `/route/${s} · MCP: route_${s.replace(/-/g, "_")}`;
+}
+
+function onCustomListNameInput() {
+  const nameVal = document.getElementById("clName").value;
+  const slugEl = document.getElementById("clSlug");
+  if (!editingCustomSlug && slugEl && !slugEl.dataset.manual) {
+    slugEl.value = sanitizeSlug(nameVal);
+  }
+  updateCustomSlugPreview();
+}
+
+function openCustomListModal(existingSlug) {
+  editingCustomSlug = existingSlug || "";
+  selectedCustomPickIds.clear();
+  const slugEl = document.getElementById("clSlug");
+  delete slugEl.dataset.manual;
+  slugEl.oninput = () => { slugEl.dataset.manual = "1"; updateCustomSlugPreview(); };
+
+  const existing = existingSlug ? (cfg.routing_lists || []).find(l => l.slug === existingSlug && !l.is_builtin) : null;
+  document.getElementById("customListModalTitle").textContent = existing ? "Edit Custom Routing List" : "New Custom Routing List";
+  document.getElementById("clName").value = existing ? (existing.name || "") : "";
+  slugEl.value = existing ? (existing.slug || "") : "";
+  document.getElementById("clKind").value = existing ? (existing.kind || "custom") : "custom";
+  document.getElementById("clDesc").value = existing ? (existing.description || "") : "";
+  document.getElementById("clModelFilter").value = "";
+
+  if (existing && Array.isArray(existing.tier_ids)) {
+    existing.tier_ids.forEach(id => selectedCustomPickIds.add(id));
+  }
+
+  updateCustomSlugPreview();
+  renderCustomListPicker();
+  document.getElementById("customListModalBackdrop").style.display = "flex";
+}
+
+function editSelectedCustomList() {
+  openCustomListModal(selectedRoutingSlug);
+}
+
+function deleteSelectedCustomList() {
+  const lst = (cfg.routing_lists || []).find(l => l.slug === selectedRoutingSlug && !l.is_builtin);
+  if (!lst) return;
+  cfg.routing_lists = (cfg.routing_lists || []).filter(l => l.slug !== lst.slug);
+  selectedRoutingSlug = "coding";
+  renderRoutingPage();
+  saveConfig(true);
+  toast(`Deleted custom list /route/${lst.slug}`);
+}
+
+function closeCustomListModal() {
+  document.getElementById("customListModalBackdrop").style.display = "none";
+}
+
+function toggleCustomListPick(tid, checked) {
+  if (checked) selectedCustomPickIds.add(tid);
+  else selectedCustomPickIds.delete(tid);
+  document.getElementById("clPickCount").textContent = String(selectedCustomPickIds.size);
+}
+
+function renderCustomListPicker() {
+  const wrap = document.getElementById("clModelPicker");
+  const q = (document.getElementById("clModelFilter").value || "").trim().toLowerCase();
+  document.getElementById("clPickCount").textContent = String(selectedCustomPickIds.size);
+
+  const items = (cfg.tiers || []).filter(t => {
+    if (!q) return true;
+    const hay = `${t.name || ""} ${t.model || ""} ${getKeyLabel(t)} ${getKeyGroup(t.key_id)}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (items.length === 0) {
+    wrap.innerHTML = `<div class="muted-note">No matching models configured.</div>`;
+    return;
+  }
+
+  wrap.innerHTML = items.map(t => {
+    const chk = selectedCustomPickIds.has(t.id);
+    const g = getKeyGroup(t.key_id);
+    const kn = g ? getKeyNumberInGroup(t.key_id, g) : 0;
+    const ktag = g ? `${g} · Key ${kn}` : getKeyLabel(t);
+    return `<label class="row" style="padding:7px 10px; border:1px solid var(--border); border-radius:6px; cursor:pointer; justify-content:space-between; gap:8px; text-transform:none; letter-spacing:normal;">
+      <span class="row" style="gap:8px; min-width:0;">
+        <input type="checkbox" ${chk ? "checked" : ""} onchange="toggleCustomListPick('${esc(t.id)}', this.checked)" />
+        <span style="font-size:12.5px; color:var(--text); font-weight:500;">${esc(t.name || t.model)}</span>
+        <span class="mono" style="color:var(--muted);">${esc(t.model)}</span>
+      </span>
+      <span class="mono" style="color:var(--muted); font-size:11px; flex-shrink:0;">${esc(ktag)}</span>
+    </label>`;
+  }).join("");
+}
+
+function saveCustomList() {
+  const name = document.getElementById("clName").value.trim();
+  const slug = sanitizeSlug(document.getElementById("clSlug").value || name);
+  const kind = document.getElementById("clKind").value || "custom";
+  const desc = document.getElementById("clDesc").value.trim();
+
+  if (!name || !slug) {
+    toast("List Name and valid Slug are required.");
+    return;
+  }
+  if (BUILTIN_ROUTING_SLUGS.has(slug)) {
+    toast(`Slug "${slug}" is reserved by a built-in endpoint.`);
+    return;
+  }
+  const clash = (cfg.routing_lists || []).find(l => l.slug === slug && l.slug !== editingCustomSlug);
+  if (clash) {
+    toast(`Another list already uses slug "${slug}".`);
+    return;
+  }
+
+  const existing = editingCustomSlug ? (cfg.routing_lists || []).find(l => l.slug === editingCustomSlug && !l.is_builtin) : null;
+  const preservedOrder = (existing && Array.isArray(existing.tier_ids))
+    ? existing.tier_ids.filter(id => selectedCustomPickIds.has(id))
+    : [];
+  const addedOrder = (cfg.tiers || [])
+    .map(t => t.id)
+    .filter(id => selectedCustomPickIds.has(id) && !preservedOrder.includes(id));
+
+  const updated = {
+    slug,
+    name,
+    kind,
+    description: desc,
+    is_builtin: false,
+    tier_ids: [...preservedOrder, ...addedOrder]
+  };
+
+  if (existing) {
+    cfg.routing_lists = (cfg.routing_lists || []).map(l => (l.slug === editingCustomSlug && !l.is_builtin) ? updated : l);
+  } else {
+    cfg.routing_lists = [...(cfg.routing_lists || []), updated];
+  }
+
+  selectedRoutingSlug = slug;
+  closeCustomListModal();
+  saveConfig(true);
+  toast(`Saved custom endpoint /route/${slug}`);
+}
+
+/* ==================== PAGE 5: API & MCP DOCUMENTATION ==================== */
+
+function getRouterBaseUrl() {
+  const p = (statusData && statusData.port) ? statusData.port : (window.location.port || "11437");
+  return `http://127.0.0.1:${p}`;
+}
+
+function renderCodeBlock(title, sub, codeText) {
+  return `<div style="margin-top:12px;">
+    <div style="font-size:12px; font-weight:600;">${esc(title)}</div>
+    ${sub ? `<div class="section-sub" style="margin-bottom:4px;">${esc(sub)}</div>` : ""}
+    <div class="doc-code">
+      <button type="button" class="sm copy-btn" onclick="copyDocText(this)">Copy</button>
+      <pre style="margin:0; white-space:pre-wrap; padding-right:58px;">${esc(codeText)}</pre>
+    </div>
+  </div>`;
+}
+
+function renderApiDocs() {
+  const liveBox = document.getElementById("docsLiveEndpoints");
+  const restBox = document.getElementById("docsRestExamples");
+  const mcpBox = document.getElementById("docsMcpExamples");
+  if (!liveBox || !restBox || !mcpBox) return;
+
+  const base = getRouterBaseUrl();
+  const lists = cfg.routing_lists || [];
+  const tierById = {};
+  (cfg.tiers || []).forEach(t => { tierById[t.id] = t; });
+
+  liveBox.innerHTML = lists.length === 0
+    ? `<div class="muted-note">No endpoints configured yet.</div>`
+    : `<div class="cat-spec-list">${lists.map(l => {
+        const cnt = (l.tier_ids || []).filter(id => !!tierById[id]).length;
+        const mcpName = "route_" + String(l.slug || "").replace(/-/g, "_");
+        return `<div class="cat-spec-row">
+          <span>${esc(l.name || l.slug)} <span class="pill" style="margin-left:6px;">${esc(l.kind || "custom")}</span></span>
+          <span class="mono">POST ${esc(base)}/route/${esc(l.slug)} · OpenAI: route/${esc(l.slug)} · MCP: ${esc(mcpName)} · ${cnt} model(s)</span>
+        </div>`;
+      }).join("")}</div>`;
+
+  const firstCustom = lists.find(l => !l.is_builtin);
+  const customSlug = firstCustom ? firstCustom.slug : "roleplay-chatbot";
+
+  const restSnippets = [
+    renderCodeBlock(
+      "1. OpenAI-Compatible Drop-In Endpoint (OpenCode, Cursor, SDKs, LiteLLM)",
+      "Pass model=\"route/<slug>\" to route through any built-in or custom list with full failover, complexity, and modality checks.",
+      `POST ${base}/v1/chat/completions
+Content-Type: application/json
+
+{
+  "model": "route/coding",
+  "complexity": "high",
+  "preferred_model": "gemini-3.6-flash",
+  "messages": [
+    { "role": "user", "content": "Refactor this module and explain trade-offs." }
+  ]
+}`
+    ),
+    renderCodeBlock(
+      "2. Direct Scoped List Endpoint (/route/<slug>) with Image / Document Modalities",
+      "Requests carrying image_url / image_base64 or document / file parts automatically filter to models supporting that input modality (HTTP 422 if none).",
+      `POST ${base}/route/${customSlug}
+Content-Type: application/json
+
+{
+  "complexity": "xhigh",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "Review this diagram" },
+        { "type": "image_url", "image_url": { "url": "data:image/png;base64,..." } }
+      ]
+    }
+  ]
+}`
+    ),
+    renderCodeBlock(
+      "3. Audio (TTS & Transcription), Embeddings & Video Endpoints",
+      "Audio requests use /route/audio (with task=\"tts\" or \"transcription\") or OpenAI-compatible paths /v1/audio/speech and /v1/audio/transcriptions.",
+      `# Text to Speech
+POST ${base}/route/audio
+{ "task": "tts", "input": "System ready.", "voice": "alloy", "complexity": "low" }
+
+# Speech Transcription (STT)
+POST ${base}/route/audio
+{ "task": "transcription", "audio_path": "C:/path/to/clip.wav", "mime_type": "audio/wav" }
+
+# Embeddings (also supports OpenAI POST ${base}/v1/embeddings with model: "route/embeddings")
+POST ${base}/route/embeddings
+{ "input": ["Chunk 1", "Chunk 2"] }
+
+# Document Reranking (also supports POST ${base}/v1/rerank or POST ${base}/rerank)
+POST ${base}/route/rerank
+{ "query": "cloud failover", "documents": ["Doc A", "Doc B"], "top_n": 2 }
+
+# Video Generation (or POST ${base}/v1/videos/generations)
+POST ${base}/route/video
+{ "prompt": "Slow pan across a monochrome architectural studio" }`
+    ),
+    renderCodeBlock(
+      "4. Endpoint Discovery & Validation Semantics",
+      "Query GET /api/routing/endpoints to inspect active routing algorithm, built-in/custom lists, and schemas.",
+      `GET ${base}/api/routing/endpoints
+
+HTTP 400 Bad Request -> Payload incompatible with target endpoint (e.g. video prompt sent to /route/coding).
+HTTP 422 Unprocessable -> No configured/enabled model in target list supports required input/output modalities.`
+    ),
+    renderCodeBlock(
+      "5. Anthropic / Claude Code Surface, Parallel Fusion, Sticky Sessions & Compression",
+      "Connect Claude Code directly via /v1/messages, synthesize multi-model answers via /route/fusion, pin multi-turn sessions with X-Session-Id, and compress bloated tool logs with X-Router-Compress.",
+      `# Claude Code / Anthropic Messages API (works non-streaming & streaming)
+POST ${base}/v1/messages
+{ "model": "route/coding", "max_tokens": 4096, "thinking": { "type": "enabled", "budget_tokens": 4096 }, "messages": [{"role": "user", "content": "..."}] }
+
+# Parallel Multi-Model Synthesis (top k diverse providers + judge synthesis)
+POST ${base}/route/fusion
+{ "prompt": "Compare microservices vs modular monolith for this workload", "k": 3, "endpoint": "coding" }
+
+# Optional Headers on Any Chat/Coding Request:
+X-Session-Id: my-thread-1       # keeps 30m model affinity on multi-turn chats
+X-Router-Compress: standard     # lossless (block dedup) or standard (read-lifecycle + tool trim)`
+    )
+  ];
+  restBox.innerHTML = restSnippets.join("");
+
+  const mcpSnippets = [
+    renderCodeBlock(
+      "1. Streamable HTTP MCP Endpoint (Direct JSON-RPC 2.0)",
+      "External agents (Claude, Antigravity, Jarvis Master Agent) can connect directly over HTTP.",
+      `Endpoint: POST ${base}/mcp
+
+# List all dynamic routing tools (including custom route_<slug> tools):
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+
+# Invoke a routed endpoint:
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "route_coding",
+    "arguments": {
+      "prompt": "Write a lock-free ring buffer in C#",
+      "complexity": "xhigh",
+      "preferred_model": ""
+    }
+  }
+}`
+    ),
+    renderCodeBlock(
+      "2. Stdio MCP Server Bridge (portable-mcp.exe)",
+      "Add to any MCP client config (claude_desktop_config.json, Cursor, opencode.json, etc.). Automatically discovers active router port or honors PORTABLE_CLOUD_ROUTER_URL.",
+      `{
+  "mcpServers": {
+    "portable-cloud-router": {
+      "command": "<KIT_DIR>/agent/bin/portable-mcp.exe",
+      "args": ["--root", "<WORKSPACE_DIR>"],
+      "env": {
+        "PORTABLE_CLOUD_ROUTER_URL": "${base}"
+      }
+    }
+  }
+}`
+    )
+  ];
+  mcpBox.innerHTML = mcpSnippets.join("");
+}
+
+function buildApiDocsMarkdown() {
+  const base = getRouterBaseUrl();
+  const lists = cfg.routing_lists || [];
+  const tierById = {};
+  (cfg.tiers || []).forEach(t => { tierById[t.id] = t; });
+  const lines = [
+    `# Cloud Router API & MCP Reference`,
+    `- Base URL: \`${base}\``,
+    `- Active Global Routing Algorithm: \`${cfg.routing_algo || "best_response_first"}\``,
+    ``,
+    `## Active Endpoints & MCP Tools`,
+    ...lists.map(l => {
+      const cnt = (l.tier_ids || []).filter(id => !!tierById[id]).length;
+      const mcpTool = "route_" + String(l.slug || "").replace(/-/g, "_");
+      return `- **${l.name || l.slug}** (\`${l.kind || "custom"}\`, ${cnt} models): \`POST ${base}/route/${l.slug}\` | OpenAI \`"model": "route/${l.slug}"\` | MCP tool \`${mcpTool}\``;
+    }),
+    ``,
+    `## Request Parameters`,
+    `- \`complexity\` (optional): \`low\` (bottom-up lightest first), \`medium\` (mid-list first), \`high\` (top-down heaviest first), \`xhigh\` (thinking-enabled models prioritized first, then top-down). If omitted, uses the active global routing algorithm (\`best_response_first\`, \`round_robin\`, or \`lowest_delay\` over a persistent 20-request rolling window with unmeasured models placed last).`,
+    `- \`preferred_model\` (optional): Raw model ID, \`tier/<id>\`, or Model Club canonical name. Tries matching accounts/keys first, then falls back within the endpoint list.`,
+    `- **Modality Validation**: Requests with \`image\`, \`document\`, \`audio\`, or \`video\` inputs automatically filter to capable models (\`HTTP 422\` if none). Sending an incompatible payload (e.g. video request to \`/route/coding\`) returns \`HTTP 400\`.`,
+    ``,
+    `## REST Examples`,
+    `\`\`\`json`,
+    `POST ${base}/v1/chat/completions`,
+    `{ "model": "route/coding", "complexity": "xhigh", "messages": [{"role": "user", "content": "..."}] }`,
+    `\`\`\``,
+    ``,
+    `\`\`\`json`,
+    `POST ${base}/route/audio`,
+    `{ "task": "tts", "input": "Hello world", "voice": "alloy" }`,
+    `\`\`\``,
+    ``,
+    `- **Anthropic Messages API (Claude Code)**: \`POST ${base}/v1/messages\` (plus \`POST ${base}/v1/messages/count_tokens\`) translates system blocks, \`thinking\` (with signed thinking preservation), \`tool_use\`/\`tool_result\`, images, and Anthropic SSE events cleanly.`,
+    `- **Parallel Multi-Model Fusion**: \`POST ${base}/route/fusion\` (or \`"model": "route/fusion"\`, MCP \`route_fusion\`) fans non-tool prompts out to \`k\` (\`2-5\`, default \`3\`) distinct ready providers in parallel and synthesizes one unified response.`,
+    `- **Resilience & Compaction**: Configured via Routing settings (\`router_engine\`: \`builtin\` or \`freellmapi\` bridge, \`compression_mode\`: \`rtk\`/\`standard\`/\`off\`, 400 self-healing caps, provider circuit breakers, dead-model auto-retirement, length continuation, and 3x agentic loop guard).`,
+    `- **OpenAI Responses / Gemini / Ollama Inbound**: Supports \`POST ${base}/v1/responses\`, \`POST ${base}/v1beta/models/<model>:generateContent\`, \`POST ${base}/api/chat\`, and \`multipart/form-data\` on \`POST ${base}/v1/audio/transcriptions\`.`,
+    `- **Optional Headers**: \`X-Session-Id\` enables 30m sticky affinity; \`X-Router-Engine: builtin | freellmapi | auto\` selects engine per request; \`X-Router-Compress: rtk | standard | off\` overrides compaction.`,
+    ``,
+    `## MCP Endpoints`,
+    `- **HTTP Streamable MCP**: \`POST ${base}/mcp\` (\`tools/list\`, \`tools/call\` for \`route_list_endpoints\`, \`route_chat\`, \`route_coding\`, \`route_embeddings\`, \`route_rerank\`, \`route_fusion\`, \`route_audio\`, \`route_video\`, \`route_invoke\`, and custom \`route_<slug>\` tools).`,
+    `- **Stdio MCP**: Run \`agent/bin/portable-mcp.exe\` (env \`PORTABLE_CLOUD_ROUTER_URL=${base}\`).`
+  ];
+  return lines.join("\n");
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  document.body.removeChild(ta);
+}
+
+async function copyDocText(btn) {
+  const pre = btn && btn.parentElement ? btn.parentElement.querySelector("pre") : null;
+  if (!pre) return;
+  await copyTextToClipboard(pre.textContent || "");
+  toast("Copied snippet.");
+}
+
+async function copyFullApiDocs() {
+  await copyTextToClipboard(buildApiDocsMarkdown());
+  toast("Copied full API & MCP documentation to clipboard.");
+}
+
+/* ==================== SAVE & POLL ==================== */
+
+async function saveConfig(silent) {
+  const rm = document.getElementById("routingMode");
+  const st = document.getElementById("selectedTierId");
+  const fp = document.getElementById("fallbackFromPinned");
+  const ra = document.getElementById("routingAlgoSelect");
+  const re = document.getElementById("routerEngineSelect");
+  const cm = document.getElementById("compressionModeSelect");
+  const fu = document.getElementById("freeLlmApiUrl");
+  const fk = document.getElementById("freeLlmApiKey");
+  const ff = document.getElementById("freeLlmApiFallback");
+  const sh = document.getElementById("selfHealingChk");
+  const sc = document.getElementById("streamContChk");
+  const lg = document.getElementById("loopGuardChk");
+  const ac = document.getElementById("autoComplexityChk");
+  if (rm) cfg.routing_mode = rm.value;
+  if (st) cfg.selected_tier_id = st.value;
+  if (fp) cfg.fallback_from_pinned = fp.checked;
+  if (ra) cfg.routing_algo = ra.value || "best_response_first";
+  if (re) cfg.router_engine = re.value || "builtin";
+  if (cm) cfg.compression_mode = cm.value || "rtk";
+  if (fu) cfg.freellmapi_url = (fu.value || "").trim() || "http://127.0.0.1:3001";
+  if (fk) cfg.freellmapi_api_key = (fk.value || "").trim();
+  if (ff) cfg.freellmapi_fallback_to_builtin = !!ff.checked;
+  if (sh) cfg.self_healing_enabled = !!sh.checked;
+  if (sc) cfg.stream_continuation_enabled = !!sc.checked;
+  if (lg) cfg.loop_guard_enabled = !!lg.checked;
+  if (ac) cfg.auto_complexity_enabled = !!ac.checked;
+  cfg.cooldown_rate_limit_sec = parseInt(document.getElementById("cdRate").value, 10) || 60;
+  cfg.cooldown_error_sec = parseInt(document.getElementById("cdErr").value, 10) || 25;
+  cfg.cooldown_auth_sec = parseInt(document.getElementById("cdAuth").value, 10) || 300;
+  cfg.request_timeout_sec = parseInt(document.getElementById("reqTimeout").value, 10) || 180;
+
+  const res = await fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cfg)
+  }).then(r => r.json());
+
+  if (res.ok) {
+    if (res.config) cfg = res.config;
+    normalizeCfgArrays();
+    renderAll();
+    if (!silent) toast("Configuration saved.");
+  } else {
+    toast("Save failed: " + (res.error || "Unknown error"));
+  }
+}
+
+async function resetCooldowns() {
+  await fetch("/api/reset-cooldowns", { method: "POST" });
+  toast("Cooldowns cleared.");
+  pollStatus();
+}
+
+async function pollStatus() {
+  if (pollInFlight) return;
+  pollInFlight = true;
+  try {
+    const st = await fetch("/api/status").then(r => r.json());
+    statusData = st;
+    document.getElementById("statusDot").classList.remove("offline");
+    document.getElementById("logMeta").textContent = st.last_active_tier_name ? `Last active: ${st.last_active_tier_name}` : "";
+
+    const evBox = document.getElementById("eventsBox");
+    if (st.events && st.events.length > 0) {
+      evBox.innerHTML = st.events.slice(0, 12).map(e => {
+        const tm = (e.ts || "").slice(11, 19);
+        return `<div class="log-line">[${tm}] <strong>${esc(e.kind)}</strong> ${e.tier_name ? `[${esc(e.tier_name)}] ` : ""}${esc(e.detail)}</div>`;
+      }).join("");
+    }
+    renderFlowDiagram();
+    renderWaterfallList();
+    if (document.getElementById("page-routing")?.classList.contains("active")) renderRoutingPage();
+    if (document.getElementById("page-keys")?.classList.contains("active")) {
+      if (!catalogTypeMenuOpen) renderModelCatalog();
+      renderKeyModels();
+    }
+  } catch {
+    document.getElementById("statusDot").classList.add("offline");
+  } finally {
+    pollInFlight = false;
+  }
+}
+
+init();
+</script>
+<div id="cursorTooltip" class="cursor-tooltip"></div>
+
+<div id="customListModalBackdrop" class="modal-backdrop" onclick="if(event.target===this) closeCustomListModal()">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <div style="font-weight:600; font-size:14px;" id="customListModalTitle">New Custom Routing List</div>
+        <div class="section-sub">Creates a dedicated REST endpoint (/route/&lt;slug&gt;) and MCP tool (route_&lt;slug&gt;).</div>
+      </div>
+      <button type="button" class="sm" onclick="closeCustomListModal()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="grid-2">
+        <div class="field" style="margin-bottom:0;">
+          <label>List Name</label>
+          <input type="text" id="clName" placeholder="e.g. Roleplay Chatbot" oninput="onCustomListNameInput()" />
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>Endpoint Slug / Suffix</label>
+          <input type="text" id="clSlug" placeholder="e.g. roleplay-chatbot" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field" style="margin-bottom:0;">
+          <label>Workload Kind</label>
+          <select id="clKind">
+            <option value="custom">Custom / Multimodal LLM</option>
+            <option value="chat">Chat</option>
+            <option value="coding">Coding</option>
+            <option value="embeddings">Embeddings</option>
+            <option value="rerank">Rerank</option>
+            <option value="tts">Text to Speech</option>
+            <option value="transcription">Transcription</option>
+            <option value="video">Video Generation</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>Description (optional)</label>
+          <input type="text" id="clDesc" placeholder="e.g. Creative dialogue & storytelling models" />
+        </div>
+      </div>
+      <div>
+        <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+          <label style="margin:0;">Included Models (<span id="clPickCount">0</span> selected)</label>
+          <input type="text" id="clModelFilter" placeholder="Filter models..." oninput="renderCustomListPicker()" style="width:185px; padding:4px 8px; font-size:11.5px;" />
+        </div>
+        <div id="clModelPicker" class="list" style="gap:6px; max-height:260px; overflow-y:auto;"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="nav-meta" id="clUrlPreview">/route/custom</span>
+      <div class="row">
+        <button type="button" class="sm" onclick="closeCustomListModal()">Cancel</button>
+        <button type="button" class="sm primary" onclick="saveCustomList()">Save List</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="clubModalBackdrop" class="modal-backdrop" onclick="if(event.target===this) closeClubModal()">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <div style="font-weight:600; font-size:14px;" id="clubModalTitle">Club Similar Models</div>
+        <div class="section-sub" id="clubModalSub">Combine equivalent model IDs across providers to track total availability.</div>
+      </div>
+      <button type="button" class="sm" onclick="closeClubModal()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="grid-2" style="grid-template-columns: 1fr auto; align-items:end; gap:8px;">
+        <div class="field" style="margin-bottom:0;">
+          <label>Canonical Model Name</label>
+          <input type="text" id="clubCanonicalInput" placeholder="e.g. DeepSeek Flash" />
+        </div>
+        <button type="button" class="sm" onclick="saveClubCanonicalName()">Save Name</button>
+      </div>
+      <div id="clubMembersWrap"></div>
+      <div>
+        <div class="row" style="justify-content:space-between; margin-bottom:8px; gap:8px;">
+          <label style="margin:0;">Unclubbed Models (Sorted by Name Similarity)</label>
+          <input type="text" id="clubCandSearch" placeholder="Filter candidates..." oninput="renderClubModalBody()" style="width:190px; padding:4px 8px; font-size:11.5px;" />
+        </div>
+        <div id="clubCandidatesList" class="list" style="gap:6px;"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="nav-meta" id="clubSelectedMeta">Select one or more unclubbed models to club into this entry.</span>
+      <div class="row">
+        <button type="button" class="sm" onclick="closeClubModal()">Done</button>
+        <button type="button" class="sm primary" id="btnClubSelected" onclick="clubSelectedCandidates()">Club Selected</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
