@@ -841,7 +841,6 @@
       <button class="nav-tab active" data-page="overview" onclick="switchPage('overview', this)">Overview</button>
       <button class="nav-tab" data-page="routing" onclick="switchPage('routing', this)">Routing</button>
       <button class="nav-tab" data-page="keys" onclick="switchPage('keys', this)">Keys &amp; Models</button>
-      <button class="nav-tab" data-page="search" onclick="switchPage('search', this)">Deep Search</button>
       <button class="nav-tab" data-page="docs" onclick="switchPage('docs', this)">API Docs</button>
     </div>
     <div class="nav-actions">
@@ -1127,77 +1126,6 @@
   </div>
 </section>
 
-<!-- ==================== PAGE 3: DEEP SEARCH ==================== -->
-<section id="page-search" class="page">
-  <div class="section-head">
-    <div>
-      <h2 class="section-title">Deep Web Search &amp; Page Fetch</h2>
-      <p class="section-sub">Search requests try enabled keys top-to-bottom, then fall back to built-in DuckDuckGo/Bing and direct page fetch.</p>
-    </div>
-  </div>
-
-  <div class="split">
-    <div style="display:flex; flex-direction:column; gap:14px;">
-      <div class="panel">
-        <div style="font-weight:600; font-size:13.5px; margin-bottom:12px;" id="searchFormTitle">Add Search / Scrape Key</div>
-        <div class="field">
-          <label>Search Provider</label>
-          <select id="sProvider">
-            <option value="tavily">Tavily Search</option>
-            <option value="exa">Exa Search</option>
-            <option value="brave">Brave Search</option>
-            <option value="serper">Serper (Google)</option>
-            <option value="firecrawl">Firecrawl (Page Fetch)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Key Label</label>
-          <input type="text" id="sLabel" placeholder="e.g. Tavily Personal" />
-        </div>
-        <div class="field">
-          <label>Account Description / Notes</label>
-          <input type="text" id="sDesc" placeholder="e.g. 1,000 req/mo free tier" />
-        </div>
-        <div class="field">
-          <label>API Key</label>
-          <div class="row">
-            <input type="password" id="sApiKey" placeholder="tvly-... / exa-... / key" />
-            <button type="button" class="sm" onclick="toggleInputVis('sApiKey')">Show</button>
-          </div>
-        </div>
-        <div class="row" style="justify-content:space-between;">
-          <button type="button" class="sm" onclick="testSearchDraft()">Test Key</button>
-          <div class="row">
-            <button type="button" class="sm" id="btnCancelSearchEdit" style="display:none;" onclick="resetSearchForm()">Cancel</button>
-            <button type="button" class="sm primary" id="btnSaveSearch" onclick="saveSearchKey()">Add Search Key</button>
-          </div>
-        </div>
-        <div id="searchTestBox" class="notice"></div>
-      </div>
-
-      <div class="panel">
-        <div style="font-weight:600; font-size:13.5px; margin-bottom:10px;">Router Cooldown &amp; Timeout Policy</div>
-        <div class="grid-2">
-          <div class="field"><label>429 Cooldown (sec)</label><input type="number" id="cdRate" value="60" /></div>
-          <div class="field"><label>5xx Cooldown (sec)</label><input type="number" id="cdErr" value="25" /></div>
-          <div class="field"><label>Auth/Quota Cooldown (sec)</label><input type="number" id="cdAuth" value="300" /></div>
-          <div class="field"><label>Request Timeout (sec)</label><input type="number" id="reqTimeout" value="180" /></div>
-        </div>
-        <div class="row" style="justify-content:flex-end;">
-          <button class="sm" onclick="saveConfig()">Apply Policy</button>
-        </div>
-      </div>
-    </div>
-
-    <div>
-      <div id="searchKeysList" class="list"></div>
-      <div id="searchKeysEmpty" class="empty-state" style="display:none;">
-        No search API keys configured. Built-in DuckDuckGo/Bing search and direct HTTP page reading remain available automatically.
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- ==================== PAGE 4: ROUTING ==================== -->
 <section id="page-routing" class="page">
   <div class="section-head">
@@ -1364,8 +1292,6 @@ let cfg = {
   cooldown_auth_sec: 300,
   request_timeout_sec: 180,
   keys: [],
-  search_keys: [],
-  search: {},
   tiers: [],
   model_clubs: [],
   routing_algo: "best_response_first",
@@ -1375,7 +1301,6 @@ let presets = [];
 let statusData = null;
 let selectedKeyId = "";
 let editingTierId = "";
-let editingSearchId = "";
 let dragFromIdx = -1;
 let selectedRoutingSlug = "coding";
 let editingCustomSlug = "";
@@ -1484,8 +1409,6 @@ function goToKeysManager() {
 function normalizeCfgArrays() {
   if (!cfg.keys) cfg.keys = [];
   if (!cfg.tiers) cfg.tiers = [];
-  if (!cfg.search_keys) cfg.search_keys = [];
-  if (!cfg.search) cfg.search = {};
   if (!cfg.model_clubs) cfg.model_clubs = [];
   if (!cfg.routing_lists) cfg.routing_lists = [];
   if (!cfg.routing_algo) cfg.routing_algo = "best_response_first";
@@ -1626,7 +1549,6 @@ function renderAll() {
   renderKeysList();
   renderKeyModels();
   renderModelCatalog();
-  renderSearchKeys();
   renderApiDocs();
 }
 
@@ -3562,155 +3484,6 @@ async function saveClubCanonicalName() {
   await saveConfig(true);
   renderClubModalBody();
   toast(`Renamed to "${newName}".`);
-}
-
-/* ==================== PAGE 3: DEEP SEARCH ==================== */
-
-function renderSearchKeys() {
-  const list = document.getElementById("searchKeysList");
-  const empty = document.getElementById("searchKeysEmpty");
-  const sks = cfg.search_keys || [];
-  if (sks.length === 0) {
-    list.innerHTML = "";
-    empty.style.display = "block";
-    return;
-  }
-  empty.style.display = "none";
-
-  list.innerHTML = sks.map((s, idx) => {
-    const mask = s.api_key ? ("••••" + s.api_key.slice(-4)) : "empty";
-    return `
-      <div class="item-row ${s.enabled === false ? "disabled" : ""}">
-        <div class="rank-box">${String(idx + 1).padStart(2, "0")}</div>
-        <div style="min-width:0;">
-          <div class="item-title">
-            <span>${esc(s.label || s.provider)}</span>
-            <span class="state-text">${esc(s.provider.toUpperCase())}</span>
-          </div>
-          <div class="item-sub">
-            ${s.description ? `<span>${esc(s.description)} · </span>` : ""}
-            <span class="mono">${mask}</span>
-          </div>
-        </div>
-        <div class="item-actions">
-          <button class="sm" onclick="moveSearchKey(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
-          <button class="sm" onclick="moveSearchKey(${idx}, 1)" ${idx === sks.length - 1 ? "disabled" : ""}>↓</button>
-          <button class="sm" onclick="testSearchById('${esc(s.id)}')">Test</button>
-          <button class="sm" onclick="editSearchKey('${esc(s.id)}')">Edit</button>
-          <button class="sm" onclick="toggleSearchKey('${esc(s.id)}')">${s.enabled === false ? "Enable" : "Disable"}</button>
-          <button class="sm ghost" onclick="deleteSearchKey('${esc(s.id)}')">Remove</button>
-        </div>
-      </div>`;
-  }).join("");
-}
-
-function resetSearchForm() {
-  editingSearchId = "";
-  document.getElementById("searchFormTitle").textContent = "Add Search / Scrape Key";
-  document.getElementById("btnSaveSearch").textContent = "Add Search Key";
-  document.getElementById("btnCancelSearchEdit").style.display = "none";
-  document.getElementById("sLabel").value = "";
-  document.getElementById("sDesc").value = "";
-  document.getElementById("sApiKey").value = "";
-  document.getElementById("searchTestBox").style.display = "none";
-}
-
-function editSearchKey(id) {
-  const s = (cfg.search_keys || []).find(x => x.id === id);
-  if (!s) return;
-  editingSearchId = s.id;
-  document.getElementById("searchFormTitle").textContent = `Edit Search Key: ${s.label}`;
-  document.getElementById("btnSaveSearch").textContent = "Update Search Key";
-  document.getElementById("btnCancelSearchEdit").style.display = "inline-block";
-  document.getElementById("sProvider").value = s.provider;
-  document.getElementById("sLabel").value = s.label;
-  document.getElementById("sDesc").value = s.description || "";
-  document.getElementById("sApiKey").value = s.api_key || "";
-}
-
-async function saveSearchKey() {
-  const prov = document.getElementById("sProvider").value;
-  const key = document.getElementById("sApiKey").value.trim();
-  const label = document.getElementById("sLabel").value.trim() || `${prov} key`;
-  if (!key) { toast("API Key is required."); return; }
-
-  const entry = {
-    id: editingSearchId || ("skey-" + Date.now().toString(36)),
-    provider: prov,
-    label,
-    description: document.getElementById("sDesc").value.trim(),
-    api_key: key,
-    enabled: true
-  };
-  if (editingSearchId) {
-    const idx = cfg.search_keys.findIndex(x => x.id === editingSearchId);
-    if (idx >= 0) {
-      entry.enabled = cfg.search_keys[idx].enabled;
-      cfg.search_keys[idx] = entry;
-    }
-  } else {
-    cfg.search_keys.push(entry);
-  }
-  await saveConfig(true);
-  resetSearchForm();
-  renderSearchKeys();
-  toast("Search key saved.");
-}
-
-function moveSearchKey(idx, delta) {
-  const n = idx + delta;
-  if (n < 0 || n >= cfg.search_keys.length) return;
-  const tmp = cfg.search_keys[idx];
-  cfg.search_keys[idx] = cfg.search_keys[n];
-  cfg.search_keys[n] = tmp;
-  renderSearchKeys();
-  saveConfig(true);
-}
-
-function toggleSearchKey(id) {
-  const s = cfg.search_keys.find(x => x.id === id);
-  if (!s) return;
-  s.enabled = (s.enabled === false);
-  renderSearchKeys();
-  saveConfig(true);
-}
-
-function deleteSearchKey(id) {
-  cfg.search_keys = cfg.search_keys.filter(x => x.id !== id);
-  renderSearchKeys();
-  saveConfig(true);
-}
-
-async function testSearchDraft() {
-  const entry = {
-    provider: document.getElementById("sProvider").value,
-    label: document.getElementById("sLabel").value.trim() || "draft",
-    api_key: document.getElementById("sApiKey").value.trim()
-  };
-  if (!entry.api_key) { toast("Enter an API key to test."); return; }
-  const box = document.getElementById("searchTestBox");
-  box.style.display = "block";
-  box.textContent = `Testing ${entry.provider}...`;
-  const res = await fetch("/api/test-search-key", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(entry)
-  }).then(r => r.json());
-  box.textContent = res.ok
-    ? `[OK HTTP ${res.status}] ${res.latency_ms}ms — ${res.detail}`
-    : `[FAILED HTTP ${res.status}] (${res.latency_ms}ms) ${res.error}`;
-}
-
-async function testSearchById(id) {
-  const s = cfg.search_keys.find(x => x.id === id);
-  if (!s) return;
-  toast(`Testing ${s.label}...`);
-  const res = await fetch("/api/test-search-key", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(s)
-  }).then(r => r.json());
-  toast(res.ok ? `OK (${res.latency_ms}ms)` : `Failed HTTP ${res.status}`);
 }
 
 /* ==================== PAGE 4: ROUTING ==================== */

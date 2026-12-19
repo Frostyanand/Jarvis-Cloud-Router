@@ -429,7 +429,7 @@ namespace CloudRouterMcp
             list.Add(new Dictionary<string, object>
             {
                 { "name", "freellmapi_mcp" },
-                { "description", "Directly call any native MCP tool on FreeLLMAPI (ask_freellmapi, list_models, provider_health, quota_outlook, routing_info, set_routing_strategy, usage_summary, web_search)." },
+                { "description", "Directly call any native MCP tool on FreeLLMAPI (ask_freellmapi, list_models, provider_health, quota_outlook, routing_info, set_routing_strategy, usage_summary). Web search and deep research live in the research-engine module (MCP: research-engine, HTTP: /modules/research-engine/v1/*), not in the router." },
                 { "inputSchema", MakeSchema(new Dictionary<string, object> {
                     { "tool", Prop("string", "FreeLLMAPI MCP tool name.") },
                     { "arguments", Prop("object", "JSON arguments object for that tool.") }

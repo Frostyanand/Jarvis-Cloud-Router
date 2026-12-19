@@ -137,43 +137,6 @@ namespace PortableCloudRouter
         }
     }
 
-    internal sealed class SearchKeyEntry
-    {
-        public string Id = "";
-        public string Provider = "tavily"; // tavily | exa | brave | serper | firecrawl
-        public string Label = "";
-        public string Description = "";
-        public string ApiKey = "";
-        public bool Enabled = true;
-
-        public static SearchKeyEntry FromDict(Dictionary<string, object> d, int index)
-        {
-            var s = new SearchKeyEntry();
-            s.Id = JsonHelper.Str(d, "id", "skey-" + (index + 1));
-            if (string.IsNullOrWhiteSpace(s.Id)) s.Id = "skey-" + (index + 1);
-            s.Provider = JsonHelper.Str(d, "provider", "tavily").Trim().ToLowerInvariant();
-            s.Label = JsonHelper.Str(d, "label", "");
-            if (string.IsNullOrWhiteSpace(s.Label)) s.Label = s.Provider + " #" + (index + 1);
-            s.Description = JsonHelper.Str(d, "description", "").Trim();
-            s.ApiKey = JsonHelper.Str(d, "api_key", "").Trim();
-            s.Enabled = JsonHelper.Bool(d, "enabled", true);
-            return s;
-        }
-
-        public Dictionary<string, object> ToDict()
-        {
-            return new Dictionary<string, object>
-            {
-                { "id", Id },
-                { "provider", Provider },
-                { "label", Label },
-                { "description", Description },
-                { "api_key", ApiKey },
-                { "enabled", Enabled }
-            };
-        }
-    }
-
     internal sealed class TierConfig
     {
         public string Id = "";
@@ -590,9 +553,7 @@ namespace PortableCloudRouter
         public bool StreamContinuationEnabled = true;
         public bool LoopGuardEnabled = true;
         public bool AutoComplexityEnabled = false;
-        public Dictionary<string, string> SearchKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public List<ApiKeyEntry> Keys = new List<ApiKeyEntry>();
-        public List<SearchKeyEntry> SearchKeyList = new List<SearchKeyEntry>();
         public List<TierConfig> Tiers = new List<TierConfig>();
         public List<ModelClubEntry> ModelClubs = new List<ModelClubEntry>();
         public List<RoutingListConfig> RoutingLists = new List<RoutingListConfig>();
@@ -609,11 +570,6 @@ namespace PortableCloudRouter
         public static RouterConfig CreateDefault()
         {
             var cfg = new RouterConfig();
-            cfg.SearchKeys["tavily_api_key"] = "";
-            cfg.SearchKeys["exa_api_key"] = "";
-            cfg.SearchKeys["brave_api_key"] = "";
-            cfg.SearchKeys["serper_api_key"] = "";
-            cfg.SearchKeys["firecrawl_api_key"] = "";
             cfg.NormalizeRoutingLists();
             return cfg;
         }
@@ -774,53 +730,6 @@ namespace PortableCloudRouter
                 }
             }
 
-            var sk = JsonHelper.Dict(d, "search");
-            if (sk != null)
-            {
-                foreach (var kv in sk)
-                {
-                    cfg.SearchKeys[kv.Key] = kv.Value == null ? "" : Convert.ToString(kv.Value).Trim();
-                }
-            }
-
-            var skArr = JsonHelper.Arr(d, "search_keys");
-            if (skArr != null)
-            {
-                for (int i = 0; i < skArr.Length; i++)
-                {
-                    var sd = skArr[i] as Dictionary<string, object>;
-                    if (sd != null) cfg.SearchKeyList.Add(SearchKeyEntry.FromDict(sd, i));
-                }
-            }
-            else if (sk != null)
-            {
-                // Migrate legacy single search dict entries if search_keys is absent
-                var map = new Dictionary<string, string>
-                {
-                    { "tavily_api_key", "tavily" },
-                    { "exa_api_key", "exa" },
-                    { "brave_api_key", "brave" },
-                    { "serper_api_key", "serper" },
-                    { "firecrawl_api_key", "firecrawl" }
-                };
-                foreach (var kv in map)
-                {
-                    string v = cfg.SearchKeys.ContainsKey(kv.Key) ? cfg.SearchKeys[kv.Key] : "";
-                    if (!string.IsNullOrWhiteSpace(v))
-                    {
-                        cfg.SearchKeyList.Add(new SearchKeyEntry
-                        {
-                            Id = "skey-" + kv.Value,
-                            Provider = kv.Value,
-                            Label = kv.Value + " #1",
-                            Description = "Migrated key",
-                            ApiKey = v,
-                            Enabled = true
-                        });
-                    }
-                }
-            }
-
             var arr = JsonHelper.Arr(d, "tiers");
             if (arr != null)
             {
@@ -897,8 +806,6 @@ namespace PortableCloudRouter
         {
             var keysOut = new List<object>();
             foreach (var k in Keys) keysOut.Add(k.ToDict());
-            var skOut = new List<object>();
-            foreach (var s in SearchKeyList) skOut.Add(s.ToDict());
             var tiersList = new List<object>();
             foreach (var t in Tiers) tiersList.Add(t.ToDict());
             var clubsOut = new List<object>();
@@ -925,8 +832,6 @@ namespace PortableCloudRouter
                 { "loop_guard_enabled", LoopGuardEnabled },
                 { "auto_complexity_enabled", AutoComplexityEnabled },
                 { "keys", keysOut.ToArray() },
-                { "search_keys", skOut.ToArray() },
-                { "search", SearchKeys },
                 { "tiers", tiersList.ToArray() },
                 { "model_clubs", clubsOut.ToArray() },
                 { "routing_lists", rlOut.ToArray() }
@@ -1371,19 +1276,6 @@ namespace PortableCloudRouter
                         }
                     }
                     WriteJson(resp, 200, resTest);
-                    return;
-                }
-                if (method == "POST" && path == "/api/test-search-key")
-                {
-                    byte[] body = ReadBody(req.InputStream);
-                    var dict = JsonHelper.ParseDict(Encoding.UTF8.GetString(body));
-                    if (dict == null)
-                    {
-                        WriteJson(resp, 400, new Dictionary<string, object> { { "ok", false }, { "error", "Invalid JSON body" } });
-                        return;
-                    }
-                    var skEntry = SearchKeyEntry.FromDict(dict, 0);
-                    WriteJson(resp, 200, TestSearchKeyLive(skEntry));
                     return;
                 }
                 if (method == "GET" && path == "/v1/models")
@@ -4518,6 +4410,55 @@ namespace PortableCloudRouter
             resp.Close();
         }
 
+        private static Dictionary<string, string> BuildAnthropicToolPropTypes(Dictionary<string, object> oaiReq, string toolName)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var tools = oaiReq != null ? JsonHelper.Arr(oaiReq, "tools") : null;
+            if (tools == null) return map;
+            foreach (var tObj in tools)
+            {
+                var td = tObj as Dictionary<string, object>;
+                var fn = td != null ? JsonHelper.Dict(td, "function") : null;
+                if (fn == null) continue;
+                if (!string.Equals(JsonHelper.Str(fn, "name", ""), toolName, StringComparison.OrdinalIgnoreCase)) continue;
+                var prms = JsonHelper.Dict(fn, "parameters");
+                var props = prms != null ? JsonHelper.Dict(prms, "properties") : null;
+                if (props != null)
+                {
+                    foreach (var kv in props)
+                    {
+                        var pd = kv.Value as Dictionary<string, object>;
+                        if (pd != null) map[kv.Key] = JsonHelper.Str(pd, "type", "string").ToLowerInvariant();
+                    }
+                }
+                break;
+            }
+            return map;
+        }
+
+        private static string ExtractAnthropicDocumentText(Dictionary<string, object> docBlk)
+        {
+            if (docBlk == null) return "";
+            string title = JsonHelper.Str(docBlk, "title", "");
+            var src = JsonHelper.Dict(docBlk, "source");
+            if (src == null) return "";
+            string st = JsonHelper.Str(src, "type", "").ToLowerInvariant();
+            string mt = JsonHelper.Str(src, "media_type", "").ToLowerInvariant();
+            string txt = "";
+            if (st == "text" || st == "content")
+                txt = JsonHelper.Str(src, "data", JsonHelper.Str(src, "text", ""));
+            else if (st == "base64" && (mt.StartsWith("text/") || mt == "application/json" || mt == "application/xml"))
+            {
+                try { txt = Encoding.UTF8.GetString(Convert.FromBase64String(JsonHelper.Str(src, "data", ""))); } catch { }
+            }
+            else if (mt == "application/pdf")
+            {
+                return "[PDF document attached" + (string.IsNullOrEmpty(title) ? "" : ": " + title) + "; binary PDF requires native multimodal model or extracted text.]";
+            }
+            if (string.IsNullOrEmpty(txt)) return "";
+            return (string.IsNullOrEmpty(title) ? "" : "[Document: " + title + "]\n") + txt;
+        }
+
         private static Dictionary<string, object> TranslateAnthropicToOpenAi(Dictionary<string, object> antReq, out string complexity, out string prefModel, out string targetSlug)
         {
             complexity = "";
@@ -4525,22 +4466,47 @@ namespace PortableCloudRouter
             targetSlug = "coding";
 
             string reqModel = JsonHelper.Str(antReq, "model", "").Trim();
+            string reqLower = reqModel.ToLowerInvariant();
             if (reqModel.StartsWith("route/", StringComparison.OrdinalIgnoreCase))
+            {
                 targetSlug = reqModel.Substring(6).Trim();
-            else if (!string.IsNullOrEmpty(reqModel) && !reqModel.StartsWith("claude-", StringComparison.OrdinalIgnoreCase))
+            }
+            else if (!string.IsNullOrEmpty(reqModel) && !reqLower.StartsWith("claude-"))
+            {
                 prefModel = reqModel;
+            }
+            else if (reqLower.Contains("haiku"))
+            {
+                complexity = "low";
+                targetSlug = "chat";
+            }
+            else if (reqLower.Contains("opus"))
+            {
+                complexity = "high";
+                targetSlug = "coding";
+            }
 
             var thk = JsonHelper.Dict(antReq, "thinking");
-            if (thk != null && string.Equals(JsonHelper.Str(thk, "type", ""), "enabled", StringComparison.OrdinalIgnoreCase))
-                complexity = "xhigh";
+            bool disableThinking = false;
+            if (thk != null)
+            {
+                string thType = JsonHelper.Str(thk, "type", "").Trim().ToLowerInvariant();
+                if (thType == "enabled") complexity = "xhigh";
+                else if (thType == "adaptive" && string.IsNullOrEmpty(complexity)) complexity = "high";
+                else if (thType == "disabled" || thType == "off" || thType == "none") disableThinking = true;
+            }
 
             var oaiMsgs = new List<Dictionary<string, object>>();
             object sysObj = antReq.ContainsKey("system") ? antReq["system"] : null;
+            int totalChars = 0;
             if (sysObj != null)
             {
                 string sysTxt = ExtractTextContent(sysObj);
                 if (!string.IsNullOrWhiteSpace(sysTxt))
+                {
                     oaiMsgs.Add(new Dictionary<string, object> { { "role", "system" }, { "content", sysTxt } });
+                    totalChars += sysTxt.Length;
+                }
             }
 
             var msgs = JsonHelper.Arr(antReq, "messages");
@@ -4554,14 +4520,18 @@ namespace PortableCloudRouter
                     object contentObj = m.ContainsKey("content") ? m["content"] : "";
                     if (contentObj is string)
                     {
-                        oaiMsgs.Add(new Dictionary<string, object> { { "role", role }, { "content", (string)contentObj } });
+                        string cs = (string)contentObj;
+                        oaiMsgs.Add(new Dictionary<string, object> { { "role", role }, { "content", cs } });
+                        totalChars += cs.Length;
                         continue;
                     }
                     var arr = contentObj as System.Collections.IEnumerable;
                     if (arr == null) continue;
 
                     var contentParts = new List<Dictionary<string, object>>();
+                    var deferredToolImgs = new List<Dictionary<string, object>>();
                     var toolCalls = new List<Dictionary<string, object>>();
+                    var toolResultMsgs = new List<Dictionary<string, object>>();
                     var textSb = new StringBuilder();
                     foreach (var blkObj in arr)
                     {
@@ -4572,6 +4542,7 @@ namespace PortableCloudRouter
                         {
                             string t = JsonHelper.Str(b, "text", "");
                             textSb.Append(t);
+                            totalChars += t.Length;
                             contentParts.Add(new Dictionary<string, object> { { "type", "text" }, { "text", t } });
                         }
                         else if (bt == "image")
@@ -4583,11 +4554,43 @@ namespace PortableCloudRouter
                                 string url = stype == "url"
                                     ? JsonHelper.Str(src, "url", "")
                                     : ("data:" + JsonHelper.Str(src, "media_type", "image/png") + ";base64," + JsonHelper.Str(src, "data", ""));
-                                contentParts.Add(new Dictionary<string, object> { { "type", "image_url" }, { "image_url", new Dictionary<string, object> { { "url", url } } } });
+                                if (!string.IsNullOrWhiteSpace(url))
+                                {
+                                    contentParts.Add(new Dictionary<string, object> { { "type", "image_url" }, { "image_url", new Dictionary<string, object> { { "url", url } } } });
+                                    totalChars += 800;
+                                }
                             }
+                        }
+                        else if (bt == "document")
+                        {
+                            string dtTxt = ExtractAnthropicDocumentText(b);
+                            if (!string.IsNullOrEmpty(dtTxt))
+                            {
+                                textSb.AppendLine(dtTxt);
+                                totalChars += dtTxt.Length;
+                                contentParts.Add(new Dictionary<string, object> { { "type", "text" }, { "text", dtTxt } });
+                            }
+                        }
+                        else if (bt == "server_tool_use")
+                        {
+                            string sName = JsonHelper.Str(b, "name", "web_search");
+                            string sInp = b.ContainsKey("input") ? JsonHelper.Serialize(b["input"]) : "{}";
+                            string note = "[ServerToolCall " + sName + ": " + sInp + "]";
+                            textSb.AppendLine(note);
+                            contentParts.Add(new Dictionary<string, object> { { "type", "text" }, { "text", note } });
+                        }
+                        else if (bt == "web_search_tool_result")
+                        {
+                            string wTxt = ExtractTextContent(b.ContainsKey("content") ? b["content"] : null);
+                            if (string.IsNullOrWhiteSpace(wTxt)) wTxt = JsonHelper.Serialize(b.ContainsKey("content") ? b["content"] : new object[0]);
+                            string note = "[WebSearchResult: " + wTxt + "]";
+                            textSb.AppendLine(note);
+                            contentParts.Add(new Dictionary<string, object> { { "type", "text" }, { "text", note } });
                         }
                         else if (bt == "tool_use" && role == "assistant")
                         {
+                            string argsSer = JsonHelper.Serialize(b.ContainsKey("input") ? b["input"] : new Dictionary<string, object>());
+                            totalChars += argsSer.Length;
                             toolCalls.Add(new Dictionary<string, object>
                             {
                                 { "id", JsonHelper.Str(b, "id", "call_" + Guid.NewGuid().ToString("N").Substring(0, 10)) },
@@ -4595,14 +4598,57 @@ namespace PortableCloudRouter
                                 { "function", new Dictionary<string, object>
                                 {
                                     { "name", JsonHelper.Str(b, "name", "") },
-                                    { "arguments", JsonHelper.Serialize(b.ContainsKey("input") ? b["input"] : new Dictionary<string, object>()) }
+                                    { "arguments", argsSer }
                                 }}
                             });
                         }
                         else if (bt == "tool_result")
                         {
-                            string resTxt = ExtractTextContent(b.ContainsKey("content") ? b["content"] : null);
-                            oaiMsgs.Add(new Dictionary<string, object>
+                            var trSb = new StringBuilder();
+                            object trContent = b.ContainsKey("content") ? b["content"] : null;
+                            if (trContent is string)
+                            {
+                                trSb.Append((string)trContent);
+                            }
+                            else if (trContent is System.Collections.IEnumerable)
+                            {
+                                foreach (var innerObj in (System.Collections.IEnumerable)trContent)
+                                {
+                                    var ib = innerObj as Dictionary<string, object>;
+                                    if (ib == null) continue;
+                                    string ibt = JsonHelper.Str(ib, "type", "").ToLowerInvariant();
+                                    if (ibt == "text") trSb.AppendLine(JsonHelper.Str(ib, "text", ""));
+                                    else if (ibt == "document")
+                                    {
+                                        string dTxt = ExtractAnthropicDocumentText(ib);
+                                        if (!string.IsNullOrEmpty(dTxt)) trSb.AppendLine(dTxt);
+                                    }
+                                    else if (ibt == "image")
+                                    {
+                                        var src = JsonHelper.Dict(ib, "source");
+                                        if (src != null)
+                                        {
+                                            string stype = JsonHelper.Str(src, "type", "");
+                                            string url = stype == "url"
+                                                ? JsonHelper.Str(src, "url", "")
+                                                : ("data:" + JsonHelper.Str(src, "media_type", "image/png") + ";base64," + JsonHelper.Str(src, "data", ""));
+                                            if (!string.IsNullOrWhiteSpace(url))
+                                            {
+                                                deferredToolImgs.Add(new Dictionary<string, object> { { "type", "image_url" }, { "image_url", new Dictionary<string, object> { { "url", url } } } });
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                trSb.Append(ExtractTextContent(trContent));
+                            }
+                            string resTxt = trSb.ToString().Trim();
+                            if (string.IsNullOrEmpty(resTxt) && deferredToolImgs.Count > 0)
+                                resTxt = "Image attached in follow-up user turn.";
+                            totalChars += resTxt.Length;
+                            toolResultMsgs.Add(new Dictionary<string, object>
                             {
                                 { "role", "tool" },
                                 { "tool_call_id", JsonHelper.Str(b, "tool_use_id", "") },
@@ -4610,6 +4656,7 @@ namespace PortableCloudRouter
                             });
                         }
                     }
+
                     if (role == "assistant")
                     {
                         if (toolCalls.Count > 0 || textSb.Length > 0)
@@ -4619,15 +4666,23 @@ namespace PortableCloudRouter
                             oaiMsgs.Add(am);
                         }
                     }
-                    else if (contentParts.Count > 0)
+                    else
                     {
-                        bool hasImg = false;
-                        foreach (var cp in contentParts) if (JsonHelper.Str(cp, "type", "") == "image_url") { hasImg = true; break; }
-                        oaiMsgs.Add(new Dictionary<string, object>
+                        foreach (var tm in toolResultMsgs) oaiMsgs.Add(tm);
+                        if (deferredToolImgs.Count > 0)
                         {
-                            { "role", role },
-                            { "content", hasImg ? (object)contentParts.ToArray() : textSb.ToString() }
-                        });
+                            foreach (var imgPart in deferredToolImgs) contentParts.Add(imgPart);
+                        }
+                        if (contentParts.Count > 0)
+                        {
+                            bool hasImg = false;
+                            foreach (var cp in contentParts) if (JsonHelper.Str(cp, "type", "") == "image_url") { hasImg = true; break; }
+                            oaiMsgs.Add(new Dictionary<string, object>
+                            {
+                                { "role", role },
+                                { "content", hasImg ? (object)contentParts.ToArray() : textSb.ToString() }
+                            });
+                        }
                     }
                 }
             }
@@ -4636,12 +4691,38 @@ namespace PortableCloudRouter
             {
                 { "model", string.IsNullOrEmpty(reqModel) ? "route/coding" : reqModel },
                 { "messages", oaiMsgs.ToArray() },
-                { "stream", JsonHelper.Bool(antReq, "stream", false) }
+                { "stream", JsonHelper.Bool(antReq, "stream", false) },
+                { "_est_input_tokens", Math.Max(1, totalChars / 4) }
             };
+            if (disableThinking) oai["_disable_thinking"] = true;
             int maxTok = JsonHelper.Int(antReq, "max_tokens", 0);
             if (maxTok > 0) oai["max_tokens"] = maxTok;
             if (antReq.ContainsKey("temperature") && antReq["temperature"] != null) oai["temperature"] = antReq["temperature"];
+            if (antReq.ContainsKey("top_p") && antReq["top_p"] != null) oai["top_p"] = antReq["top_p"];
             if (antReq.ContainsKey("stop_sequences") && antReq["stop_sequences"] != null) oai["stop"] = antReq["stop_sequences"];
+
+            var tcChoice = JsonHelper.Dict(antReq, "tool_choice");
+            if (tcChoice != null)
+            {
+                string tcType = JsonHelper.Str(tcChoice, "type", "").Trim().ToLowerInvariant();
+                if (tcType == "auto") oai["tool_choice"] = "auto";
+                else if (tcType == "any") oai["tool_choice"] = "required";
+                else if (tcType == "none") oai["tool_choice"] = "none";
+                else if (tcType == "tool")
+                {
+                    string tcName = JsonHelper.Str(tcChoice, "name", "");
+                    if (!string.IsNullOrEmpty(tcName))
+                    {
+                        oai["tool_choice"] = new Dictionary<string, object>
+                        {
+                            { "type", "function" },
+                            { "function", new Dictionary<string, object> { { "name", tcName } } }
+                        };
+                    }
+                }
+                if (JsonHelper.Bool(tcChoice, "disable_parallel_tool_use", false))
+                    oai["parallel_tool_calls"] = false;
+            }
 
             var antTools = JsonHelper.Arr(antReq, "tools");
             if (antTools != null && antTools.Length > 0)
@@ -4653,6 +4734,7 @@ namespace PortableCloudRouter
                     if (td == null) continue;
                     string tName = JsonHelper.Str(td, "name", "");
                     if (string.IsNullOrEmpty(tName)) continue;
+                    totalChars += tName.Length + JsonHelper.Str(td, "description", "").Length;
                     var fn = new Dictionary<string, object>
                     {
                         { "name", tName },
@@ -4663,6 +4745,7 @@ namespace PortableCloudRouter
                 }
                 if (oaiTools.Count > 0) oai["tools"] = oaiTools.ToArray();
             }
+            oai["_est_input_tokens"] = Math.Max(1, totalChars / 4);
             return oai;
         }
 
@@ -5089,6 +5172,9 @@ namespace PortableCloudRouter
             PromoteStickyTier(sessionKey, candidates);
             candidates = ApplyFreeLlmApiBridgeIfEnabled(cfg, candidates, prefModel);
             bool isStream = JsonHelper.Bool(antReq, "stream", false);
+            int reqMaxTokens = JsonHelper.Int(antReq, "max_tokens", 0);
+            bool isProbeBudget = (reqMaxTokens > 0 && reqMaxTokens <= 4);
+            int estInputTokens = JsonHelper.Int(oaiReq, "_est_input_tokens", 1);
 
             var errors = new List<string>();
             var skippedSignatures = new HashSet<string>(StringComparer.Ordinal);
@@ -5116,7 +5202,19 @@ namespace PortableCloudRouter
                     try
                     {
                         ok = ExecuteNonStreamingTier(tier, oaiReq, cfg.RequestTimeoutSec, tier.Model, out status, out outJson, out err);
-                        if (ok && IsEmptyChatCompletion(outJson)) { ok = false; status = 502; err = "Empty completion"; }
+                        if (ok && IsEmptyChatCompletion(outJson))
+                        {
+                            if (isProbeBudget && !string.IsNullOrEmpty(outJson))
+                            {
+                                var antProbe = TranslateOpenAiRespToAnthropic(JsonHelper.ParseDict(outJson), tier.Model);
+                                antProbe["stop_reason"] = "max_tokens";
+                                resp.Headers["X-Router-Tier"] = tier.Id;
+                                resp.Headers["X-Router-Model"] = tier.Model;
+                                WriteJson(resp, 200, antProbe);
+                                return;
+                            }
+                            ok = false; status = 502; err = "Empty completion";
+                        }
                     }
                     finally { sw.Stop(); EndActiveRoute(rid); SetThreadFreshSocket(false); }
 
@@ -5126,6 +5224,9 @@ namespace PortableCloudRouter
                         RecordTierLatency(tier.Id, sw.ElapsedMilliseconds);
                         RecordStickySuccess(sessionKey, tier.Id);
                         var antOut = TranslateOpenAiRespToAnthropic(JsonHelper.ParseDict(outJson), tier.Model);
+                        var uDict = JsonHelper.Dict(antOut, "usage");
+                        if (uDict != null && JsonHelper.Int(uDict, "input_tokens", 0) <= 0)
+                            uDict["input_tokens"] = estInputTokens;
                         resp.Headers["X-Router-Tier"] = tier.Id;
                         resp.Headers["X-Router-Model"] = tier.Model;
                         resp.Headers["X-Router-Engine"] = string.Equals(tier.Dialect, "freellmapi-bridge", StringComparison.OrdinalIgnoreCase) ? "freellmapi" : "builtin";
@@ -5137,8 +5238,17 @@ namespace PortableCloudRouter
                 {
                     int blockIdx = -1;
                     string openBlockType = "";
+                    int openToolOaiIdx = -1;
                     string finalStop = "end_turn";
+                    int usagePromptTokens = estInputTokens;
+                    int usageOutputTokens = 0;
+                    int emittedOutChars = 0;
+                    DateTime lastPingUtc = DateTime.UtcNow;
                     var toolIdsByOaiIdx = new Dictionary<int, string>();
+                    var toolNamesByOaiIdx = new Dictionary<int, string>();
+                    var toolArgsByOaiIdx = new Dictionary<int, StringBuilder>();
+                    var toolFlushedByOaiIdx = new HashSet<int>();
+
                     Action<string> writeRaw = delegate(string s)
                     {
                         lock (outLock)
@@ -5153,52 +5263,93 @@ namespace PortableCloudRouter
                                 resp.Headers["X-Router-Model"] = tier.Model;
                                 resp.Headers["X-Router-Engine"] = string.Equals(tier.Dialect, "freellmapi-bridge", StringComparison.OrdinalIgnoreCase) ? "freellmapi" : "builtin";
                                 committed = true;
-                                    byte[] msBytes = Encoding.UTF8.GetBytes("event: message_start\ndata: " + JsonHelper.Serialize(new Dictionary<string, object>
-                                    {
-                                        { "type", "message_start" },
-                                        { "message", new Dictionary<string, object> {
-                                            { "id", "msg_" + Guid.NewGuid().ToString("N").Substring(0, 12) },
-                                            { "type", "message" },
-                                            { "role", "assistant" },
-                                            { "model", tier.Model },
-                                            { "content", new object[0] },
-                                            { "stop_reason", null },
-                                            { "usage", new Dictionary<string, object> { { "input_tokens", 0 }, { "output_tokens", 0 } } }
-                                        }}
-                                    }) + "\n\n");
-                                    try { resp.OutputStream.Write(msBytes, 0, msBytes.Length); }
-                                    catch { clientDisconnected = true; AbortThreadUpstreamRequest(); return; }
-                                }
-                                byte[] b = Encoding.UTF8.GetBytes(s);
-                                try { resp.OutputStream.Write(b, 0, b.Length); resp.OutputStream.Flush(); }
-                                catch { clientDisconnected = true; AbortThreadUpstreamRequest(); }
+                                byte[] msBytes = Encoding.UTF8.GetBytes("event: message_start\ndata: " + JsonHelper.Serialize(new Dictionary<string, object>
+                                {
+                                    { "type", "message_start" },
+                                    { "message", new Dictionary<string, object> {
+                                        { "id", "msg_" + Guid.NewGuid().ToString("N").Substring(0, 12) },
+                                        { "type", "message" },
+                                        { "role", "assistant" },
+                                        { "model", tier.Model },
+                                        { "content", new object[0] },
+                                        { "stop_reason", null },
+                                        { "usage", new Dictionary<string, object> { { "input_tokens", usagePromptTokens }, { "output_tokens", 0 } } }
+                                    }}
+                                }) + "\n\n");
+                                try { resp.OutputStream.Write(msBytes, 0, msBytes.Length); }
+                                catch { clientDisconnected = true; AbortThreadUpstreamRequest(); return; }
                             }
-                        };
+                            byte[] b = Encoding.UTF8.GetBytes(s);
+                            try { resp.OutputStream.Write(b, 0, b.Length); resp.OutputStream.Flush(); lastPingUtc = DateTime.UtcNow; }
+                            catch { clientDisconnected = true; AbortThreadUpstreamRequest(); }
+                        }
+                    };
 
-                        bool ok = false;
-                        try
+                    Action<int> flushToolArgs = delegate(int tIdx)
+                    {
+                        if (toolFlushedByOaiIdx.Contains(tIdx)) return;
+                        toolFlushedByOaiIdx.Add(tIdx);
+                        string tName = toolNamesByOaiIdx.ContainsKey(tIdx) ? toolNamesByOaiIdx[tIdx] : "";
+                        string rawArgs = toolArgsByOaiIdx.ContainsKey(tIdx) ? toolArgsByOaiIdx[tIdx].ToString() : "{}";
+                        var propTypes = BuildAnthropicToolPropTypes(oaiReq, tName);
+                        string repaired = RepairToolArgumentsJson(string.IsNullOrWhiteSpace(rawArgs) ? "{}" : rawArgs, propTypes);
+                        emittedOutChars += repaired.Length;
+                        EmitAnthropicSseEvent(writeRaw, "content_block_delta", new Dictionary<string, object>
                         {
-                            ok = ExecuteStreamingTier(tier, oaiReq, cfg.RequestTimeoutSec, tier.Model, delegate(string sseLine)
-                            {
-                                if (clientDisconnected) return;
+                            { "type", "content_block_delta" },
+                            { "index", blockIdx },
+                            { "delta", new Dictionary<string, object> { { "type", "input_json_delta" }, { "partial_json", repaired } } }
+                        });
+                    };
+
+                    Action closeActiveBlock = delegate()
+                    {
+                        if (blockIdx < 0) return;
+                        if (openBlockType == "tool_use" && openToolOaiIdx >= 0) flushToolArgs(openToolOaiIdx);
+                        EmitAnthropicSseEvent(writeRaw, "content_block_stop", new Dictionary<string, object> { { "type", "content_block_stop" }, { "index", blockIdx } });
+                        openBlockType = "";
+                        openToolOaiIdx = -1;
+                    };
+
+                    bool ok = false;
+                    try
+                    {
+                        ok = ExecuteStreamingTier(tier, oaiReq, cfg.RequestTimeoutSec, tier.Model, delegate(string sseLine)
+                        {
+                            if (clientDisconnected) return;
                             if (!sseLine.StartsWith("data:", StringComparison.Ordinal)) return;
                             string data = sseLine.Substring(5).Trim();
                             if (string.IsNullOrEmpty(data) || data == "[DONE]") return;
                             var ch = JsonHelper.ParseDict(data);
-                            var chs = ch != null ? JsonHelper.Arr(ch, "choices") : null;
+                            if (ch == null) return;
+                            var chUsage = JsonHelper.Dict(ch, "usage");
+                            if (chUsage != null)
+                            {
+                                int pt = JsonHelper.Int(chUsage, "prompt_tokens", 0);
+                                int ct = JsonHelper.Int(chUsage, "completion_tokens", 0);
+                                if (pt > 0) usagePromptTokens = pt;
+                                if (ct > 0) usageOutputTokens = ct;
+                            }
+                            var chs = JsonHelper.Arr(ch, "choices");
                             var c0 = (chs != null && chs.Length > 0) ? chs[0] as Dictionary<string, object> : null;
                             var delta = c0 != null ? JsonHelper.Dict(c0, "delta") : null;
                             string fr = c0 != null ? JsonHelper.Str(c0, "finish_reason", "") : "";
                             if (fr == "tool_calls") finalStop = "tool_use";
                             else if (fr == "length") finalStop = "max_tokens";
 
+                            if (committed && (DateTime.UtcNow - lastPingUtc).TotalSeconds >= 15.0)
+                            {
+                                EmitAnthropicSseEvent(writeRaw, "ping", new Dictionary<string, object> { { "type", "ping" } });
+                            }
+
                             if (delta == null) return;
                             string thinkTxt = JsonHelper.Str(delta, "reasoning_content", "");
                             if (!string.IsNullOrEmpty(thinkTxt))
                             {
+                                emittedOutChars += thinkTxt.Length;
                                 if (openBlockType != "thinking")
                                 {
-                                    if (blockIdx >= 0) EmitAnthropicSseEvent(writeRaw, "content_block_stop", new Dictionary<string, object> { { "type", "content_block_stop" }, { "index", blockIdx } });
+                                    closeActiveBlock();
                                     blockIdx++;
                                     openBlockType = "thinking";
                                     EmitAnthropicSseEvent(writeRaw, "content_block_start", new Dictionary<string, object> { { "type", "content_block_start" }, { "index", blockIdx }, { "content_block", new Dictionary<string, object> { { "type", "thinking" }, { "thinking", "" } } } });
@@ -5208,9 +5359,10 @@ namespace PortableCloudRouter
                             string txt = JsonHelper.Str(delta, "content", "");
                             if (!string.IsNullOrEmpty(txt))
                             {
+                                emittedOutChars += txt.Length;
                                 if (openBlockType != "text")
                                 {
-                                    if (blockIdx >= 0) EmitAnthropicSseEvent(writeRaw, "content_block_stop", new Dictionary<string, object> { { "type", "content_block_stop" }, { "index", blockIdx } });
+                                    closeActiveBlock();
                                     blockIdx++;
                                     openBlockType = "text";
                                     EmitAnthropicSseEvent(writeRaw, "content_block_start", new Dictionary<string, object> { { "type", "content_block_start" }, { "index", blockIdx }, { "content_block", new Dictionary<string, object> { { "type", "text" }, { "text", "" } } } });
@@ -5230,16 +5382,20 @@ namespace PortableCloudRouter
                                     string fnArgs = fn != null ? JsonHelper.Str(fn, "arguments", "") : "";
                                     if (!toolIdsByOaiIdx.ContainsKey(ti))
                                     {
-                                        if (blockIdx >= 0) EmitAnthropicSseEvent(writeRaw, "content_block_stop", new Dictionary<string, object> { { "type", "content_block_stop" }, { "index", blockIdx } });
+                                        closeActiveBlock();
                                         blockIdx++;
                                         openBlockType = "tool_use";
+                                        openToolOaiIdx = ti;
                                         string tid = JsonHelper.Str(tc, "id", "toolu_" + Guid.NewGuid().ToString("N").Substring(0, 10));
                                         toolIdsByOaiIdx[ti] = tid;
+                                        toolNamesByOaiIdx[ti] = fnName;
+                                        toolArgsByOaiIdx[ti] = new StringBuilder();
                                         EmitAnthropicSseEvent(writeRaw, "content_block_start", new Dictionary<string, object> { { "type", "content_block_start" }, { "index", blockIdx }, { "content_block", new Dictionary<string, object> { { "type", "tool_use" }, { "id", tid }, { "name", fnName }, { "input", new Dictionary<string, object>() } } } });
                                     }
                                     if (!string.IsNullOrEmpty(fnArgs))
                                     {
-                                        EmitAnthropicSseEvent(writeRaw, "content_block_delta", new Dictionary<string, object> { { "type", "content_block_delta" }, { "index", blockIdx }, { "delta", new Dictionary<string, object> { { "type", "input_json_delta" }, { "partial_json", fnArgs } } } });
+                                        if (!toolArgsByOaiIdx.ContainsKey(ti)) toolArgsByOaiIdx[ti] = new StringBuilder();
+                                        toolArgsByOaiIdx[ti].Append(fnArgs);
                                     }
                                 }
                             }
@@ -5253,8 +5409,18 @@ namespace PortableCloudRouter
                         MarkTierSuccess(tier);
                         RecordTierLatency(tier.Id, sw.ElapsedMilliseconds);
                         RecordStickySuccess(sessionKey, tier.Id);
-                        if (blockIdx >= 0) EmitAnthropicSseEvent(writeRaw, "content_block_stop", new Dictionary<string, object> { { "type", "content_block_stop" }, { "index", blockIdx } });
-                        EmitAnthropicSseEvent(writeRaw, "message_delta", new Dictionary<string, object> { { "type", "message_delta" }, { "delta", new Dictionary<string, object> { { "stop_reason", finalStop }, { "stop_sequence", null } } }, { "usage", new Dictionary<string, object> { { "output_tokens", 0 } } } });
+                        closeActiveBlock();
+                        if (usageOutputTokens <= 0) usageOutputTokens = Math.Max(1, emittedOutChars / 4);
+                        EmitAnthropicSseEvent(writeRaw, "message_delta", new Dictionary<string, object> { { "type", "message_delta" }, { "delta", new Dictionary<string, object> { { "stop_reason", finalStop }, { "stop_sequence", null } } }, { "usage", new Dictionary<string, object> { { "input_tokens", usagePromptTokens }, { "output_tokens", usageOutputTokens } } } });
+                        EmitAnthropicSseEvent(writeRaw, "message_stop", new Dictionary<string, object> { { "type", "message_stop" } });
+                        try { resp.Close(); } catch { }
+                        return;
+                    }
+                    if (!ok && isProbeBudget && !committed && status == 502 && err.IndexOf("empty", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        MarkTierSuccess(tier);
+                        writeRaw("event: ping\ndata: {\"type\":\"ping\"}\n\n");
+                        EmitAnthropicSseEvent(writeRaw, "message_delta", new Dictionary<string, object> { { "type", "message_delta" }, { "delta", new Dictionary<string, object> { { "stop_reason", "max_tokens" }, { "stop_sequence", null } } }, { "usage", new Dictionary<string, object> { { "input_tokens", usagePromptTokens }, { "output_tokens", 1 } } } });
                         EmitAnthropicSseEvent(writeRaw, "message_stop", new Dictionary<string, object> { { "type", "message_stop" } });
                         try { resp.Close(); } catch { }
                         return;
@@ -7225,112 +7391,6 @@ namespace PortableCloudRouter
             };
         }
 
-        private static Dictionary<string, object> TestSearchKeyLive(SearchKeyEntry sk)
-        {
-            var sw = Stopwatch.StartNew();
-            int status = 0;
-            string err = "";
-            bool ok = false;
-            string detail = "";
-            try
-            {
-                string prov = (sk.Provider ?? "").ToLowerInvariant();
-                HttpWebRequest req = null;
-                byte[] body = null;
-
-                if (prov == "tavily")
-                {
-                    req = (HttpWebRequest)WebRequest.Create("https://api.tavily.com/search");
-                    req.Method = "POST";
-                    req.ContentType = "application/json; charset=utf-8";
-                    body = Encoding.UTF8.GetBytes(JsonHelper.Serialize(new Dictionary<string, object>
-                    {
-                        { "api_key", sk.ApiKey },
-                        { "query", "test" },
-                        { "max_results", 1 }
-                    }));
-                }
-                else if (prov == "exa")
-                {
-                    req = (HttpWebRequest)WebRequest.Create("https://api.exa.ai/search");
-                    req.Method = "POST";
-                    req.ContentType = "application/json; charset=utf-8";
-                    req.Headers["x-api-key"] = sk.ApiKey;
-                    body = Encoding.UTF8.GetBytes(JsonHelper.Serialize(new Dictionary<string, object>
-                    {
-                        { "query", "test" },
-                        { "numResults", 1 }
-                    }));
-                }
-                else if (prov == "brave")
-                {
-                    req = (HttpWebRequest)WebRequest.Create("https://api.search.brave.com/res/v1/web/search?q=test&count=1");
-                    req.Method = "GET";
-                    req.Headers["X-Subscription-Token"] = sk.ApiKey;
-                    req.Accept = "application/json";
-                }
-                else if (prov == "serper")
-                {
-                    req = (HttpWebRequest)WebRequest.Create("https://google.serper.dev/search");
-                    req.Method = "POST";
-                    req.ContentType = "application/json; charset=utf-8";
-                    req.Headers["X-API-KEY"] = sk.ApiKey;
-                    body = Encoding.UTF8.GetBytes("{\"q\":\"test\",\"num\":1}");
-                }
-                else if (prov == "firecrawl")
-                {
-                    req = (HttpWebRequest)WebRequest.Create("https://api.firecrawl.dev/v1/scrape");
-                    req.Method = "POST";
-                    req.ContentType = "application/json; charset=utf-8";
-                    req.Headers["Authorization"] = "Bearer " + sk.ApiKey;
-                    body = Encoding.UTF8.GetBytes("{\"url\":\"https://example.com\",\"formats\":[\"markdown\"]}");
-                }
-                else
-                {
-                    throw new ArgumentException("Unsupported search provider: " + sk.Provider);
-                }
-
-                req.Timeout = 15000;
-                req.Proxy = null;
-                if (body != null)
-                {
-                    req.ContentLength = body.Length;
-                    using (var s = req.GetRequestStream()) s.Write(body, 0, body.Length);
-                }
-                try
-                {
-                    using (var resp = (HttpWebResponse)req.GetResponse())
-                    using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                    {
-                        status = (int)resp.StatusCode;
-                        string raw = sr.ReadToEnd();
-                        ok = (status >= 200 && status < 300);
-                        detail = ok ? "Key verified" : raw;
-                    }
-                }
-                catch (WebException wex)
-                {
-                    ReadWebException(wex, out status, out err);
-                }
-            }
-            catch (Exception ex)
-            {
-                err = ex.Message;
-                if (status == 0) status = 502;
-            }
-            sw.Stop();
-            return new Dictionary<string, object>
-            {
-                { "ok", ok },
-                { "status", status },
-                { "latency_ms", sw.ElapsedMilliseconds },
-                { "detail", detail },
-                { "error", err }
-            };
-        }
-
-        // ==================== DIALECT EXECUTION DISPATCH & SELF-HEALING ====================
-
         private static string GetLearnedCapKey(TierConfig tier)
         {
             if (tier == null) return "";
@@ -8051,7 +8111,7 @@ namespace PortableCloudRouter
             foreach (var kv in src)
             {
                 string kl = (kv.Key ?? "").ToLowerInvariant();
-                if (kl == "complexity" || kl == "preferred_model" || kl == "task" || kl == "request_type" || kl == "compress" || kl == "k" || kl == "fusion_models" || kl == "_strip_stream_options" || kl == "prompt" || kl == "system" || kl == "attachments" || kl == "endpoint" || kl == "router" || kl == "slug")
+                if (kl == "complexity" || kl == "preferred_model" || kl == "task" || kl == "request_type" || kl == "compress" || kl == "k" || kl == "fusion_models" || kl == "_strip_stream_options" || kl == "_disable_thinking" || kl == "_est_input_tokens" || kl == "prompt" || kl == "system" || kl == "attachments" || kl == "endpoint" || kl == "router" || kl == "slug")
                     continue;
                 body[kv.Key] = kv.Value;
             }
@@ -8408,7 +8468,11 @@ namespace PortableCloudRouter
             };
             if (systemBlocks.Count > 0) payload["system"] = systemBlocks.ToArray();
 
-            if (tier.ThinkingEnabled && tier.ThinkingBudget > 0)
+            if (JsonHelper.Bool(oaiReq, "_disable_thinking", false))
+            {
+                // Explicitly requested thinking disabled
+            }
+            else if (tier.ThinkingEnabled && tier.ThinkingBudget > 0)
             {
                 int budget = Math.Min(tier.ThinkingBudget, Math.Max(1024, maxTokens - 1024));
                 if (maxTokens <= 2048) maxTokens = Math.Max(4096, budget + 2048);
