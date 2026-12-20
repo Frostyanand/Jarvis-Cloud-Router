@@ -19,3 +19,10 @@ freellmapi/*/dist/
 freellmapi/*/.vite/
 .tmp/
 *.tmp
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+*.tsbuildinfo
