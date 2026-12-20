@@ -535,13 +535,19 @@ namespace CloudRouterMcp
             else if (name == "route_audio") slug = "audio";
             else if (name == "route_video") slug = "video";
             else if (name == "route_fusion") slug = "fusion";
-            else if (name == "route_invoke") slug = JsonUtil.Str(args, "slug", "chat").Trim().ToLowerInvariant();
+            else if (name == "route_invoke")
+            {
+                string rawSlug = JsonUtil.Str(args, "slug", "");
+                if (string.IsNullOrWhiteSpace(rawSlug)) rawSlug = JsonUtil.Str(args, "endpoint", "chat");
+                slug = rawSlug.Trim().ToLowerInvariant();
+            }
             else if (name.StartsWith("route_", StringComparison.OrdinalIgnoreCase)) slug = name.Substring(6).Trim().ToLowerInvariant();
 
             string routerPref = JsonUtil.Str(args, "router", "builtin").Trim().ToLowerInvariant();
             var cleanArgs = new Dictionary<string, object>(args);
             cleanArgs.Remove("router");
             cleanArgs.Remove("slug");
+            cleanArgs.Remove("endpoint");
 
             if (routerPref == "freellmapi")
             {

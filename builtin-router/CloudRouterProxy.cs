@@ -1911,9 +1911,11 @@ namespace PortableCloudRouter
         {
             if (cfg == null || cfg.RoutingLists == null || string.IsNullOrWhiteSpace(slug)) return null;
             string s = slug.Trim().ToLowerInvariant();
+            string sNorm = s.Replace('_', '-');
             foreach (var rl in cfg.RoutingLists)
             {
                 if (string.Equals(rl.Slug, s, StringComparison.OrdinalIgnoreCase)) return rl;
+                if (string.Equals((rl.Slug ?? "").Replace('_', '-'), sNorm, StringComparison.OrdinalIgnoreCase)) return rl;
             }
             return null;
         }
@@ -5109,12 +5111,18 @@ namespace PortableCloudRouter
             string cc = headers != null ? (headers["Cache-Control"] ?? headers["cache-control"] ?? "").ToLowerInvariant() : "";
             if (cc.Contains("no-cache") || cc.Contains("no-store")) return "";
 
+            string engHdr = headers != null ? (headers["X-Router-Engine"] ?? headers["x-router-engine"] ?? "").ToLowerInvariant() : "";
             var keyObj = new Dictionary<string, object>
             {
                 { "scope", scopeSlug ?? "" },
+                { "engine", engHdr },
                 { "model", JsonHelper.Str(reqJson, "model", "") },
                 { "pref", JsonHelper.Str(reqJson, "preferred_model", "") },
                 { "max_tok", JsonHelper.Int(reqJson, "max_tokens", 0) },
+                { "top_p", reqJson.ContainsKey("top_p") ? reqJson["top_p"] : null },
+                { "seed", reqJson.ContainsKey("seed") ? reqJson["seed"] : null },
+                { "stop", reqJson.ContainsKey("stop") ? reqJson["stop"] : null },
+                { "resp_fmt", reqJson.ContainsKey("response_format") ? reqJson["response_format"] : null },
                 { "msgs", reqJson.ContainsKey("messages") ? reqJson["messages"] : null }
             };
             using (var sha = SHA256.Create())
