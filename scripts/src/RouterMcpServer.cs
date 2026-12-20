@@ -248,7 +248,7 @@ namespace CloudRouterMcp
                 if (int.TryParse(p, out pv) && ProbeOk("http://127.0.0.1:" + pv + "/health", ""))
                     return "http://127.0.0.1:" + pv;
             }
-            for (int port = 11437; port <= 11442; port++)
+            for (int port = 11437; port <= 11441; port++)
             {
                 if (port == 11440) continue;
                 string cand = "http://127.0.0.1:" + port;

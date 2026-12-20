@@ -1129,12 +1129,18 @@ namespace PortableCloudRouter
                 if (qIdx >= 0) path = path.Substring(0, qIdx);
                 string method = req.HttpMethod.ToUpperInvariant();
 
-                resp.Headers["Access-Control-Allow-Origin"] = "*";
+                string origin = req.Headers["Origin"] ?? "";
+                bool isLoopbackOrigin = string.IsNullOrEmpty(origin)
+                    || origin.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                    || origin.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase)
+                    || origin.StartsWith("http://[::1]", StringComparison.OrdinalIgnoreCase);
+                if (isLoopbackOrigin && !string.IsNullOrEmpty(origin))
+                    resp.Headers["Access-Control-Allow-Origin"] = origin;
                 resp.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
-                resp.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Task-Complexity, X-Preferred-Model, X-Route-Slug, X-Session-Id, X-Router-Compress, Mcp-Session-Id";
+                resp.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Task-Complexity, X-Preferred-Model, X-Route-Slug, X-Session-Id, X-Router-Compress, X-Router-Engine, Mcp-Session-Id, x-api-key, anthropic-version, anthropic-beta, x-goog-api-key";
                 if (method == "OPTIONS")
                 {
-                    resp.StatusCode = 204;
+                    resp.StatusCode = isLoopbackOrigin ? 204 : 403;
                     resp.Close();
                     return;
                 }
@@ -1156,12 +1162,22 @@ namespace PortableCloudRouter
                 }
                 if (method == "GET" && path == "/api/config")
                 {
+                    if (!isLoopbackOrigin)
+                    {
+                        WriteJson(resp, 403, new Dictionary<string, object> { { "ok", false }, { "error", "Cross-origin access to /api/config denied" } });
+                        return;
+                    }
                     LoadConfigFromDisk();
                     WriteJson(resp, 200, new Dictionary<string, object> { { "ok", true }, { "config_path", _configPath }, { "config", GetConfigSnapshot().ToDict() } });
                     return;
                 }
                 if (method == "POST" && path == "/api/config")
                 {
+                    if (!isLoopbackOrigin)
+                    {
+                        WriteJson(resp, 403, new Dictionary<string, object> { { "ok", false }, { "error", "Cross-origin access to /api/config denied" } });
+                        return;
+                    }
                     byte[] body = ReadBody(req.InputStream);
                     var dict = JsonHelper.ParseDict(Encoding.UTF8.GetString(body));
                     if (dict == null)
@@ -4181,53 +4197,66 @@ namespace PortableCloudRouter
             var draftModels = new string[panel.Count];
             var draftOk = new bool[panel.Count];
             int remaining = panel.Count;
-            using (var doneEvt = new ManualResetEvent(false))
+            var doneEvt = new ManualResetEvent(false);
+            int evtReleased = 0; // ref-count: waiter + panel workers; dispose only after all finish
+            int activeHandles = panel.Count + 1;
+            Action releaseEvt = delegate
             {
-                for (int idx = 0; idx < panel.Count; idx++)
+                if (Interlocked.Decrement(ref activeHandles) == 0 && Interlocked.Exchange(ref evtReleased, 1) == 0)
                 {
-                    int localIdx = idx;
-                    var tier = panel[localIdx];
-                    ThreadPool.QueueUserWorkItem(delegate
+                    try { doneEvt.Dispose(); } catch { }
+                }
+            };
+            for (int idx = 0; idx < panel.Count; idx++)
+            {
+                int localIdx = idx;
+                var tier = panel[localIdx];
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    long rid = BeginActiveRoute(tier, "fusion");
+                    var sw = Stopwatch.StartNew();
+                    try
                     {
-                        long rid = BeginActiveRoute(tier, "fusion");
-                        var sw = Stopwatch.StartNew();
+                        int st; string rj; string err;
+                        bool ok = ExecuteNonStreamingTier(tier, normReq, Math.Min(cfg.RequestTimeoutSec, 30), tier.Model, out st, out rj, out err);
+                        sw.Stop();
+                        if (ok && !IsEmptyChatCompletion(rj))
+                        {
+                            var doc = JsonHelper.ParseDict(rj);
+                            var chs = doc != null ? JsonHelper.Arr(doc, "choices") : null;
+                            var c0 = (chs != null && chs.Length > 0) ? chs[0] as Dictionary<string, object> : null;
+                            var msg = c0 != null ? JsonHelper.Dict(c0, "message") : null;
+                            string txt = msg != null ? JsonHelper.Str(msg, "content", "") : "";
+                            if (!string.IsNullOrWhiteSpace(txt))
+                            {
+                                drafts[localIdx] = txt;
+                                draftModels[localIdx] = tier.Name + " (" + tier.Model + ")";
+                                draftOk[localIdx] = true;
+                                MarkTierSuccess(tier);
+                                RecordTierLatency(tier.Id, sw.ElapsedMilliseconds);
+                            }
+                        }
+                        else
+                        {
+                            MarkTierFailure(tier, st == 0 ? 502 : st, err, cfg);
+                            RecordTierOutcome(tier.Id, false, Math.Max(1, sw.ElapsedMilliseconds));
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        EndActiveRoute(rid);
                         try
                         {
-                            int st; string rj; string err;
-                            bool ok = ExecuteNonStreamingTier(tier, normReq, Math.Min(cfg.RequestTimeoutSec, 30), tier.Model, out st, out rj, out err);
-                            sw.Stop();
-                            if (ok && !IsEmptyChatCompletion(rj))
-                            {
-                                var doc = JsonHelper.ParseDict(rj);
-                                var chs = doc != null ? JsonHelper.Arr(doc, "choices") : null;
-                                var c0 = (chs != null && chs.Length > 0) ? chs[0] as Dictionary<string, object> : null;
-                                var msg = c0 != null ? JsonHelper.Dict(c0, "message") : null;
-                                string txt = msg != null ? JsonHelper.Str(msg, "content", "") : "";
-                                if (!string.IsNullOrWhiteSpace(txt))
-                                {
-                                    drafts[localIdx] = txt;
-                                    draftModels[localIdx] = tier.Name + " (" + tier.Model + ")";
-                                    draftOk[localIdx] = true;
-                                    MarkTierSuccess(tier);
-                                    RecordTierLatency(tier.Id, sw.ElapsedMilliseconds);
-                                }
-                            }
-                            else
-                            {
-                                MarkTierFailure(tier, st == 0 ? 502 : st, err, cfg);
-                                RecordTierOutcome(tier.Id, false, Math.Max(1, sw.ElapsedMilliseconds));
-                            }
-                        }
-                        catch { }
-                        finally
-                        {
-                            EndActiveRoute(rid);
                             if (Interlocked.Decrement(ref remaining) == 0) doneEvt.Set();
                         }
-                    });
-                }
-                doneEvt.WaitOne(28000);
+                        catch (ObjectDisposedException) { }
+                        releaseEvt();
+                    }
+                });
             }
+            doneEvt.WaitOne(28000);
+            releaseEvt();
 
             var validDrafts = new List<string>();
             var validNames = new List<string>();
@@ -8005,7 +8034,7 @@ namespace PortableCloudRouter
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = method;
-            int headerTimeoutMs = Math.Min(Math.Max(5, timeoutSec), 15) * 1000;
+            int headerTimeoutMs = Math.Max(15, timeoutSec) * 1000;
             req.Timeout = headerTimeoutMs;
             // Allow long-thinking models full configured timeout without cutting off silent reasoning pauses
             req.ReadWriteTimeout = Math.Max(30, timeoutSec) * 1000;

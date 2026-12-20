@@ -30,7 +30,7 @@ if ((Test-Path $CscExe) -and (-not (Test-Path $McpExe) -or ((Get-Item $McpSrc).L
 
 # 1. Start Built-in Cloud Router
 $builtinAlive = $false
-$scanPorts = @($BuiltinPort) + @(11437..11442 | Where-Object { $_ -ne $BuiltinPort -and $_ -ne 11440 })
+$scanPorts = @($BuiltinPort) + @(11437..11441 | Where-Object { $_ -ne $BuiltinPort -and $_ -ne 11440 })
 foreach ($cand in $scanPorts) {
     try {
         $h = Invoke-RestMethod -Uri "http://127.0.0.1:$cand/health" -TimeoutSec 1 -ErrorAction Stop
