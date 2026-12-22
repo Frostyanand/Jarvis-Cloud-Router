@@ -9031,7 +9031,7 @@ namespace PortableCloudRouter
                         continue;
                     }
 
-                    var uParts = new List<object> { new Dictionary<string, object> { { "text", txt ?? "" } } };
+                    var uParts = GeminiUserParts(m.ContainsKey("content") ? m["content"] : null, txt);
                     AppendGeminiTurn(contents, "user", uParts);
                 }
             }
@@ -9104,6 +9104,16 @@ namespace PortableCloudRouter
                 }
             }
 
+            var format = JsonHelper.Dict(oaiReq, "response_format");
+            string formatType = format != null ? JsonHelper.Str(format, "type", "") : "";
+            if (formatType == "json_object" || formatType == "json_schema")
+            {
+                genCfg["responseMimeType"] = "application/json";
+                var wrapper = JsonHelper.Dict(format, "json_schema");
+                var schema = wrapper != null ? JsonHelper.Dict(wrapper, "schema") : null;
+                if (schema != null) genCfg["responseSchema"] = SanitizeGeminiSchema(schema);
+            }
+
             var oaiTools = JsonHelper.Arr(oaiReq, "tools");
             if (oaiTools != null && oaiTools.Length > 0)
             {
@@ -9130,6 +9140,33 @@ namespace PortableCloudRouter
             return payload;
         }
 
+        // Text stays one part, as before. An image must travel inline: a web address would be dropped without a
+        // word, and the model would answer about a picture it never saw, so it is refused instead.
+        private static List<object> GeminiUserParts(object content, string text)
+        {
+            var parts = new List<object>();
+            var arr = content as object[];
+            if (arr == null && content is ArrayList) arr = ((ArrayList)content).ToArray();
+            if (arr != null)
+            {
+                foreach (var item in arr)
+                {
+                    var part = item as Dictionary<string, object>;
+                    if (part == null || JsonHelper.Str(part, "type", "") != "image_url") continue;
+                    var image = JsonHelper.Dict(part, "image_url");
+                    string url = image != null ? JsonHelper.Str(image, "url", "") : JsonHelper.Str(part, "image_url", "");
+                    var match = Regex.Match(url, @"^data:(image/[\w.+-]+);base64,(.+)$", RegexOptions.Singleline);
+                    if (!match.Success)
+                        throw new InvalidDataException("Gemini needs images as base64 data: URLs, not web addresses.");
+                    parts.Add(new Dictionary<string, object> { { "inline_data", new Dictionary<string, object>
+                        { { "mime_type", match.Groups[1].Value }, { "data", match.Groups[2].Value } } } });
+                }
+            }
+            if (parts.Count == 0 || !string.IsNullOrEmpty(text))
+                parts.Insert(0, new Dictionary<string, object> { { "text", text ?? "" } });
+            return parts;
+        }
+
         private static void AppendGeminiTurn(List<Dictionary<string, object>> contents, string role, List<object> parts)
         {
             if (contents.Count > 0 && string.Equals(JsonHelper.Str(contents[contents.Count - 1], "role", ""), role, StringComparison.OrdinalIgnoreCase))
@@ -9153,7 +9190,9 @@ namespace PortableCloudRouter
         {
             status = 0; outJson = null; err = "";
             string url = ResolveGeminiUrl(tier, false);
-            byte[] payload = Encoding.UTF8.GetBytes(JsonHelper.Serialize(BuildGeminiPayload(tier, oaiReq)));
+            byte[] payload;
+            try { payload = Encoding.UTF8.GetBytes(JsonHelper.Serialize(BuildGeminiPayload(tier, oaiReq))); }
+            catch (InvalidDataException bad) { status = 400; err = bad.Message; return false; }
             var req = BuildHttpRequest(url, "POST", tier, payload, timeoutSec);
 
             HttpWebResponse resp = null;
@@ -9250,7 +9289,9 @@ namespace PortableCloudRouter
         {
             status = 0; err = "";
             string url = ResolveGeminiUrl(tier, true);
-            byte[] payload = Encoding.UTF8.GetBytes(JsonHelper.Serialize(BuildGeminiPayload(tier, oaiReq)));
+            byte[] payload;
+            try { payload = Encoding.UTF8.GetBytes(JsonHelper.Serialize(BuildGeminiPayload(tier, oaiReq))); }
+            catch (InvalidDataException bad) { status = 400; err = bad.Message; return false; }
             var req = BuildHttpRequest(url, "POST", tier, payload, timeoutSec);
 
             HttpWebResponse resp = null;
