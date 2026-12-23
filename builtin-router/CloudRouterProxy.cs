@@ -1117,6 +1117,37 @@ namespace PortableCloudRouter
             catch { }
         }
 
+        /// <summary>
+        /// Only this computer's own programs and local pages. A web page the owner happens to visit can send
+        /// requests to 127.0.0.1 (its Origin gives it away), or point its own name at this address (the Host does).
+        /// </summary>
+        private static bool IsLocalRequest(HttpListenerRequest req)
+        {
+            string origin = req.Headers["Origin"];
+            Uri from;
+            if (!string.IsNullOrEmpty(origin) &&
+                (!Uri.TryCreate(origin, UriKind.Absolute, out from) || !IsLoopbackName(from.Host))) return false;
+            string host = req.Headers["Host"] ?? "";
+            int colon = host.LastIndexOf(':');
+            if (colon > host.LastIndexOf(']')) host = host.Substring(0, colon);
+            return IsLoopbackName(host);
+        }
+
+        private static bool IsLoopbackName(string name)
+        {
+            switch ((name ?? "").ToLowerInvariant())
+            {
+                case "127.0.0.1":
+                case "localhost":
+                case "::1":
+                case "[::1]":
+                case "tauri.localhost":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         private static void HandleHttp(HttpListenerContext ctx)
         {
             var req = ctx.Request;
@@ -1129,11 +1160,9 @@ namespace PortableCloudRouter
                 if (qIdx >= 0) path = path.Substring(0, qIdx);
                 string method = req.HttpMethod.ToUpperInvariant();
 
+                if (!IsLocalRequest(req)) { resp.StatusCode = 403; resp.Close(); return; }
                 string origin = req.Headers["Origin"] ?? "";
-                bool isLoopbackOrigin = string.IsNullOrEmpty(origin)
-                    || origin.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
-                    || origin.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase)
-                    || origin.StartsWith("http://[::1]", StringComparison.OrdinalIgnoreCase);
+                bool isLoopbackOrigin = true; // anything else was refused just above
                 if (isLoopbackOrigin && !string.IsNullOrEmpty(origin))
                     resp.Headers["Access-Control-Allow-Origin"] = origin;
                 resp.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
