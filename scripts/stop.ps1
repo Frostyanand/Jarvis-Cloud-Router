@@ -20,16 +20,13 @@ function Stop-ByPidFile($pidFile, $expectedProcNames) {
 $s1 = Stop-ByPidFile (Join-Path $LogsDir "cloud_router.pid") @("cloud-router")
 $s2 = Stop-ByPidFile (Join-Path $LogsDir "freellmapi.pid") @("node")
 
-# Secondary safeguard by ports held by this module's binaries
-foreach ($port in 11437..11442) {
-    if ($port -eq 11440) { continue }
-    $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
-    foreach ($c in $conns) {
-        $p = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
-        if ($p -and $p.ProcessName -ieq "cloud-router") {
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-            $s1 = $true
-        }
+# Also any router started from this folder that has no PID file (START.bat reuses a running one without recording it).
+# It cannot be found by port: the router listens through Windows' HTTP.sys, so the port belongs to PID 4.
+$RouterExe = Join-Path $ModRoot "bin\cloud-router.exe"
+foreach ($p in (Get-Process -Name "cloud-router" -ErrorAction SilentlyContinue)) {
+    if ($p.Path -ieq $RouterExe) {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        $s1 = $true
     }
 }
 
